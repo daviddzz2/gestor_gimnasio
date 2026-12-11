@@ -21,19 +21,29 @@ COLUMNAS_SOCIOS = [
 
 
 def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
-    """Construye la pantalla de alta y listado de socios."""
+    socios_registrados = []
 
-    def actualizar_tabla() -> None:
+    def filtrar_tabla() -> None:
+        busqueda = campo_busqueda.value.strip().casefold()
+
+        tabla.selected = []
         tabla.rows = [
             {
+                "id": socio.id,
                 "numero": socio.numero,
                 "nombre": socio.nombre,
                 "contacto": socio.contacto,
                 "fecha_alta": socio.fecha_alta.strftime("%d/%m/%Y"),
                 "estado": "Activo" if socio.activo else "Inactivo",
             }
-            for socio in servicio.listar_socios()
+            for socio in socios_registrados
+            if busqueda in socio.nombre.casefold()
+            or busqueda in socio.numero.casefold()
         ]
+
+    def actualizar_tabla() -> None:
+        socios_registrados[:] = servicio.listar_socios()
+        filtrar_tabla()
 
     def guardar_socio() -> None:
         try:
@@ -61,15 +71,18 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
         campo_nombre = ui.input("Nombre completo").classes("w-full")
         campo_contacto = ui.input("Teléfono o correo").classes("w-full")
         ui.button("Guardar socio", on_click=guardar_socio)
+        campo_busqueda = ui.input("Buscar por nombre o número de socio").classes("w-full max-w-sm")
 
     tabla = ui.table(
         columns=COLUMNAS_SOCIOS,
         rows=[],
-        row_key="numero",
+        row_key="id",
+        selection="single",
         pagination=10,
         title="Socios registrados",
     ).classes("w-full")
 
+    campo_busqueda.on_value_change(lambda _: filtrar_tabla())
     actualizar_tabla()
 
     ui.separator()
@@ -81,6 +94,48 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
             mostrar_cuotas(servicio)
 
     actualizar_seccion_cuotas()
+
+    def abrir_edicion() -> None:
+        if not tabla.selected:
+            ui.notify("Selecciona un socio en la tabla.", type="negative")
+            return
+
+        fila = tabla.selected[0]
+
+        def guardar_cambios() -> None:
+            try:
+                servicio.editar_socio(
+                    socio_id=fila["id"],
+                    nombre=nombre_edicion.value or "",
+                    contacto=contacto_edicion.value or "",
+                )
+            except (DatosSocioInvalidos, SocioNoEncontrado) as error:
+                ui.notify(str(error), type="negative")
+                return
+
+            tabla.selected = []
+            actualizar_tabla()
+            actualizar_seccion_cuotas()
+            dialogo.close()
+            ui.notify("Ficha actualizada.", type="positive")
+
+        with ui.dialog() as dialogo, ui.card().classes("w-full max-w-md"):
+            ui.label(f"Editar socio {fila['numero']}").classes("text-lg font-semibold")
+            nombre_edicion = ui.input(
+                "Nombre completo", value=fila["nombre"]
+            ).classes("w-full")
+            contacto_edicion = ui.input(
+                "Teléfono o correo", value=fila["contacto"]
+            ).classes("w-full")
+
+            with ui.row():
+                ui.button("Cancelar", on_click=dialogo.close).props("flat")
+                ui.button("Guardar cambios", on_click=guardar_cambios)
+
+        dialogo.open()
+
+    with tabla.add_slot("top-right"):
+        ui.button("Editar socio", on_click=abrir_edicion)
 
 def mostrar_cuotas(servicio: ServicioSociosCuotas) -> None:
     """Muestra el formulario de pago y el historial del socio seleccionado."""

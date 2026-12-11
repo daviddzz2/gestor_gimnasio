@@ -17,15 +17,10 @@ class ServicioSociosCuotas:
     def dar_de_alta(self, numero: str, nombre: str, contacto: str) -> Socio:
         """Valida los datos y devuelve el socio guardado."""
         numero = numero.strip()
-        nombre = nombre.strip()
-        contacto = contacto.strip()
-
         if not numero:
             raise DatosSocioInvalidos("Introduce el número de socio.")
-        if not nombre:
-            raise DatosSocioInvalidos("Introduce el nombre del socio.")
-        if not contacto:
-            raise DatosSocioInvalidos("Introduce un dato de contacto.")
+
+        nombre, contacto = self._validar_nombre_y_contacto(nombre, contacto)
 
         socio = Socio(
             numero=numero,
@@ -33,8 +28,26 @@ class ServicioSociosCuotas:
             contacto=contacto,
             fecha_alta=date.today(),
         )
-
         return self._repositorio.guardar_socio(socio)
+
+    def editar_socio(self, socio_id: int, nombre: str, contacto: str) -> None:
+        """Valida y guarda los cambios en la ficha de un socio."""
+        nombre, contacto = self._validar_nombre_y_contacto(nombre, contacto)
+        self._repositorio.actualizar_datos_socio(socio_id, nombre, contacto)
+
+    @staticmethod
+    def _validar_nombre_y_contacto(
+        nombre: str, contacto: str
+    ) -> tuple[str, str]:
+        nombre = nombre.strip()
+        contacto = contacto.strip()
+
+        if not nombre:
+            raise DatosSocioInvalidos("Introduce el nombre del socio.")
+        if not contacto:
+            raise DatosSocioInvalidos("Introduce un dato de contacto.")
+
+        return nombre, contacto
 
     def listar_socios(self) -> list[Socio]:
         """Devuelve los socios registrados para mostrarlos en la interfaz."""
