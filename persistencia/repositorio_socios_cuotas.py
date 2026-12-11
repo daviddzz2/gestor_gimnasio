@@ -3,8 +3,9 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
-from excepciones import NumeroSocioDuplicado
+from excepciones import NumeroSocioDuplicado, SocioNoEncontrado
 from modelos.socio import Socio
+from modelos.cuota import Cuota
 from persistencia.base_datos import RUTA_BASE_DATOS, conectar
 
 
@@ -58,6 +59,61 @@ class RepositorioSociosCuotas:
                 contacto=fila["contacto"],
                 fecha_alta=date.fromisoformat(fila["fecha_alta"]),
                 activo=bool(fila["activo"]),
+            )
+            for fila in filas
+        ]
+
+    def guardar_cuota(self, cuota: Cuota) -> Cuota:
+        """Guarda el pago si existe el socio y devuelve la cuota con su ID."""
+        with closing(conectar(self._ruta)) as conexion, conexion:
+            cursor = conexion.execute(
+                """
+                INSERT INTO cuotas (
+                    socio_id, importe_centimos, fecha_pago,
+                    inicio_periodo, fin_periodo
+                )
+                SELECT id, ?, ?, ?, ?
+                FROM socios
+                WHERE id = ?
+                """,
+                (
+                    cuota.importe_centimos,
+                    cuota.fecha_pago.isoformat(),
+                    cuota.inicio_periodo.isoformat(),
+                    cuota.fin_periodo.isoformat(),
+                    cuota.socio_id,
+                ),
+            )
+
+            if cursor.rowcount == 0:
+                raise SocioNoEncontrado(cuota.socio_id)
+
+            cuota_guardada = replace(cuota, id=cursor.lastrowid)
+
+        return cuota_guardada
+
+    def listar_cuotas_de_socio(self, socio_id: int) -> list[Cuota]:
+        """Devuelve los pagos de un socio, del más reciente al más antiguo."""
+        with closing(conectar(self._ruta)) as conexion:
+            filas = conexion.execute(
+                """
+                SELECT id, socio_id, importe_centimos, fecha_pago,
+                       inicio_periodo, fin_periodo
+                FROM cuotas
+                WHERE socio_id = ?
+                ORDER BY fecha_pago DESC, id DESC
+                """,
+                (socio_id,),
+            ).fetchall()
+
+        return [
+            Cuota(
+                id=fila["id"],
+                socio_id=fila["socio_id"],
+                importe_centimos=fila["importe_centimos"],
+                fecha_pago=date.fromisoformat(fila["fecha_pago"]),
+                inicio_periodo=date.fromisoformat(fila["inicio_periodo"]),
+                fin_periodo=date.fromisoformat(fila["fin_periodo"]),
             )
             for fila in filas
         ]
