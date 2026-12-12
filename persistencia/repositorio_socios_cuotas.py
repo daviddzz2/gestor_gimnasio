@@ -117,3 +117,35 @@ class RepositorioSociosCuotas:
             )
             for fila in filas
         ]
+
+    def actualizar_datos_socio(
+        self, socio_id: int, nombre: str, contacto: str
+    ) -> None:
+        """Actualiza el nombre y el contacto de una ficha existente."""
+        with closing(conectar(self._ruta)) as conexion, conexion:
+            cursor = conexion.execute(
+                """
+                UPDATE socios
+                SET nombre = ?, contacto = ?
+                WHERE id = ?
+                """,
+                (nombre, contacto, socio_id),
+            )
+
+            if cursor.rowcount == 0:
+                raise SocioNoEncontrado(socio_id)
+
+    def dar_de_baja_socio(self, socio_id: int) -> None:
+        """Marca al socio como inactivo y conserva su ficha."""
+        with closing(conectar(self._ruta)) as conexion, conexion:
+            cursor = conexion.execute(
+                """
+                UPDATE socios
+                SET activo = 0
+                WHERE id = ?
+                """,
+                (socio_id,),
+            )
+
+            if cursor.rowcount == 0:
+                raise SocioNoEncontrado(socio_id)

@@ -134,8 +134,46 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
 
         dialogo.open()
 
+    def abrir_baja() -> None:
+        if not tabla.selected:
+            ui.notify("Selecciona un socio en la tabla.", type="negative")
+            return
+
+        fila = tabla.selected[0]
+        if fila["estado"] == "Inactivo":
+            ui.notify("Este socio ya está de baja.")
+            return
+
+        def confirmar_baja() -> None:
+            try:
+                servicio.dar_de_baja(fila["id"])
+            except SocioNoEncontrado as error:
+                dialogo.close()
+                actualizar_tabla()
+                ui.notify(str(error), type="negative")
+                return
+
+            dialogo.close()
+            actualizar_tabla()
+            ui.notify("Socio dado de baja.", type="positive")
+
+        with ui.dialog() as dialogo, ui.card().classes("w-full max-w-md"):
+            ui.label(f"¿Dar de baja a {fila['nombre']}?")
+            ui.label("Su ficha y su historial de pagos se conservarán.")
+
+            with ui.row():
+                ui.button("Cancelar", on_click=dialogo.close).props("flat")
+                ui.button(
+                    "Confirmar baja",
+                    on_click=confirmar_baja,
+                    color="negative",
+                )
+
+        dialogo.open()
+
     with tabla.add_slot("top-right"):
         ui.button("Editar socio", on_click=abrir_edicion)
+        ui.button("Dar de baja", on_click=abrir_baja, color="negative")
 
 def mostrar_cuotas(servicio: ServicioSociosCuotas) -> None:
     """Muestra el formulario de pago y el historial del socio seleccionado."""

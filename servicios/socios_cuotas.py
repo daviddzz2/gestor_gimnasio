@@ -35,6 +35,10 @@ class ServicioSociosCuotas:
         nombre, contacto = self._validar_nombre_y_contacto(nombre, contacto)
         self._repositorio.actualizar_datos_socio(socio_id, nombre, contacto)
 
+    def dar_de_baja(self, socio_id: int) -> None:
+        """Da de baja a un socio conservando su historial."""
+        self._repositorio.dar_de_baja_socio(socio_id)
+
     @staticmethod
     def _validar_nombre_y_contacto(
         nombre: str, contacto: str
