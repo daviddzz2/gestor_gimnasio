@@ -8,7 +8,6 @@ from servicios.socios_cuotas import ServicioSociosCuotas
 
 def main() -> None:
     inicializar_base_datos()
-
     repositorio = RepositorioSociosCuotas()
     servicio = ServicioSociosCuotas(repositorio)
 

@@ -15,7 +15,7 @@ def conectar(ruta: Path = RUTA_BASE_DATOS) -> sqlite3.Connection:
 
 
 def inicializar_base_datos(ruta: Path = RUTA_BASE_DATOS) -> None:
-    """Crea el directorio de datos y las tablas iniciales del gestor."""
+    """Crea las tablas iniciales del gestor."""
     ruta.parent.mkdir(parents=True, exist_ok=True)
     conexion = conectar(ruta)
 

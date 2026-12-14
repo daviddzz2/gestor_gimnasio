@@ -14,5 +14,4 @@ class Cuota:
     id: int | None = None
 
     def cubre_fecha(self, fecha: date) -> bool:
-        """Indica si el pago cubre la fecha indicada."""
         return self.inicio_periodo <= fecha <= self.fin_periodo

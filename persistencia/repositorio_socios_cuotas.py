@@ -16,7 +16,6 @@ class RepositorioSociosCuotas:
         self._ruta = ruta
 
     def guardar_socio(self, socio: Socio) -> Socio:
-        """Inserta un socio nuevo y devuelve su ficha con el ID asignado."""
         with closing(conectar(self._ruta)) as conexion, conexion:
             cursor = conexion.execute(
                 """
@@ -32,16 +31,13 @@ class RepositorioSociosCuotas:
                     int(socio.activo),
                 ),
             )
-
             if cursor.rowcount == 0:
                 raise NumeroSocioDuplicado(socio.numero)
-
             socio_guardado = replace(socio, id=cursor.lastrowid)
 
         return socio_guardado
 
     def listar_socios(self) -> list[Socio]:
-        """Devuelve las fichas, incluidas las bajas, ordenadas por nombre."""
         with closing(conectar(self._ruta)) as conexion:
             filas = conexion.execute(
                 """
@@ -66,37 +62,23 @@ class RepositorioSociosCuotas:
     def actualizar_datos_socio(
         self, socio_id: int, nombre: str, contacto: str
     ) -> None:
-        """Actualiza el nombre y el contacto de una ficha existente."""
         with closing(conectar(self._ruta)) as conexion, conexion:
             cursor = conexion.execute(
-                """
-                UPDATE socios
-                SET nombre = ?, contacto = ?
-                WHERE id = ?
-                """,
+                "UPDATE socios SET nombre = ?, contacto = ? WHERE id = ?",
                 (nombre, contacto, socio_id),
             )
-
             if cursor.rowcount == 0:
                 raise SocioNoEncontrado(socio_id)
 
     def dar_de_baja_socio(self, socio_id: int) -> None:
-        """Marca al socio como inactivo y conserva su ficha."""
         with closing(conectar(self._ruta)) as conexion, conexion:
             cursor = conexion.execute(
-                """
-                UPDATE socios
-                SET activo = 0
-                WHERE id = ?
-                """,
-                (socio_id,),
+                "UPDATE socios SET activo = 0 WHERE id = ?", (socio_id,)
             )
-
             if cursor.rowcount == 0:
                 raise SocioNoEncontrado(socio_id)
 
     def guardar_cuota(self, cuota: Cuota) -> Cuota:
-        """Guarda el pago si existe el socio y devuelve la cuota con su ID."""
         with closing(conectar(self._ruta)) as conexion, conexion:
             cursor = conexion.execute(
                 """
@@ -116,16 +98,13 @@ class RepositorioSociosCuotas:
                     cuota.socio_id,
                 ),
             )
-
             if cursor.rowcount == 0:
                 raise SocioNoEncontrado(cuota.socio_id)
-
             cuota_guardada = replace(cuota, id=cursor.lastrowid)
 
         return cuota_guardada
 
     def listar_cuotas_de_socio(self, socio_id: int) -> list[Cuota]:
-        """Devuelve los pagos de un socio, del más reciente al más antiguo."""
         with closing(conectar(self._ruta)) as conexion:
             filas = conexion.execute(
                 """
@@ -154,8 +133,6 @@ class RepositorioSociosCuotas:
         self, fecha: date
     ) -> list[tuple[str, str, bool, bool]]:
         """Devuelve número, nombre y si hay cuotas pasadas o futuras."""
-        dia = fecha.isoformat()
-
         with closing(conectar(self._ruta)) as conexion:
             filas = conexion.execute(
                 """
@@ -177,7 +154,7 @@ class RepositorioSociosCuotas:
                   )
                 ORDER BY s.nombre COLLATE NOCASE, s.numero
                 """,
-                {"dia": dia},
+                {"dia": fecha.isoformat()},
             ).fetchall()
 
         return [

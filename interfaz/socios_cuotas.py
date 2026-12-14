@@ -24,8 +24,7 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
     socios_registrados = []
 
     def filtrar_tabla() -> None:
-        busqueda = campo_busqueda.value.strip().casefold()
-
+        busqueda = (campo_busqueda.value or "").strip().casefold()
         tabla.selected = []
         tabla.rows = [
             {
@@ -37,13 +36,17 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
                 "estado": "Activo" if socio.activo else "Inactivo",
             }
             for socio in socios_registrados
-            if busqueda in socio.nombre.casefold()
-            or busqueda in socio.numero.casefold()
+            if busqueda in socio.nombre.casefold() or busqueda in socio.numero.casefold()
         ]
 
     def actualizar_tabla() -> None:
         socios_registrados[:] = servicio.listar_socios()
         filtrar_tabla()
+
+    def actualizar_seccion_cuotas() -> None:
+        seccion_cuotas.clear()
+        with seccion_cuotas:
+            mostrar_cuotas(servicio)
 
     def guardar_socio() -> None:
         try:
@@ -63,38 +66,6 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
         actualizar_seccion_cuotas()
         ui.notify(f"Socio {socio.numero} dado de alta.", type="positive")
 
-    ui.label("Socios").classes("text-2xl font-bold")
-
-    with ui.card().classes("w-full max-w-lg"):
-        ui.label("Alta de socio").classes("text-lg font-semibold")
-        campo_numero = ui.input("Número de socio").classes("w-full")
-        campo_nombre = ui.input("Nombre completo").classes("w-full")
-        campo_contacto = ui.input("Teléfono o correo").classes("w-full")
-        ui.button("Guardar socio", on_click=guardar_socio)
-        campo_busqueda = ui.input("Buscar por nombre o número de socio").classes("w-full max-w-sm")
-
-    tabla = ui.table(
-        columns=COLUMNAS_SOCIOS,
-        rows=[],
-        row_key="id",
-        selection="single",
-        pagination=10,
-        title="Socios registrados",
-    ).classes("w-full")
-
-    campo_busqueda.on_value_change(lambda _: filtrar_tabla())
-    actualizar_tabla()
-
-    ui.separator()
-    seccion_cuotas = ui.column().classes("w-full")
-
-    def actualizar_seccion_cuotas() -> None:
-        seccion_cuotas.clear()
-        with seccion_cuotas:
-            mostrar_cuotas(servicio)
-
-    actualizar_seccion_cuotas()
-
     def abrir_edicion() -> None:
         if not tabla.selected:
             ui.notify("Selecciona un socio en la tabla.", type="negative")
@@ -113,10 +84,9 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
                 ui.notify(str(error), type="negative")
                 return
 
-            tabla.selected = []
+            dialogo.close()
             actualizar_tabla()
             actualizar_seccion_cuotas()
-            dialogo.close()
             ui.notify("Ficha actualizada.", type="positive")
 
         with ui.dialog() as dialogo, ui.card().classes("w-full max-w-md"):
@@ -164,16 +134,42 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
             with ui.row():
                 ui.button("Cancelar", on_click=dialogo.close).props("flat")
                 ui.button(
-                    "Confirmar baja",
-                    on_click=confirmar_baja,
-                    color="negative",
+                    "Confirmar baja", on_click=confirmar_baja, color="negative"
                 )
 
         dialogo.open()
 
+    ui.label("Socios").classes("text-2xl font-bold")
+    with ui.card().classes("w-full max-w-lg"):
+        ui.label("Alta de socio").classes("text-lg font-semibold")
+        campo_numero = ui.input("Número de socio").classes("w-full")
+        campo_nombre = ui.input("Nombre completo").classes("w-full")
+        campo_contacto = ui.input("Teléfono o correo").classes("w-full")
+        ui.button("Guardar socio", on_click=guardar_socio)
+
+    campo_busqueda = ui.input(
+        "Buscar por nombre o número de socio"
+    ).classes("w-full max-w-sm")
+    tabla = ui.table(
+        columns=COLUMNAS_SOCIOS,
+        rows=[],
+        row_key="id",
+        selection="single",
+        pagination=10,
+        title="Socios registrados",
+    ).classes("w-full")
+
     with tabla.add_slot("top-right"):
         ui.button("Editar socio", on_click=abrir_edicion)
         ui.button("Dar de baja", on_click=abrir_baja, color="negative")
+
+    campo_busqueda.on_value_change(lambda _: filtrar_tabla())
+    actualizar_tabla()
+
+    ui.separator()
+    seccion_cuotas = ui.column().classes("w-full")
+    actualizar_seccion_cuotas()
+
 
 def mostrar_cuotas(servicio: ServicioSociosCuotas) -> None:
     """Muestra el formulario de pago y el historial del socio seleccionado."""
@@ -236,32 +232,20 @@ def mostrar_cuotas(servicio: ServicioSociosCuotas) -> None:
     }
 
     ui.label("Cuotas").classes("text-2xl font-bold")
-
     with ui.card().classes("w-full max-w-lg"):
         selector_socio = ui.select(
-            options=opciones_socios,
-            label="Socio",
-            with_input=True,
+            options=opciones_socios, label="Socio", with_input=True
         ).classes("w-full")
-
-        campo_importe = ui.input(
-            "Importe en euros",
-            placeholder="29,90",
-        ).classes("w-full")
-
+        campo_importe = ui.input("Importe en euros", placeholder="29,90").classes("w-full")
         campo_fecha_pago = ui.input(
-            "Fecha de pago",
-            value=date.today().isoformat(),
+            "Fecha de pago", value=date.today().isoformat()
         ).props("type=date stack-label").classes("w-full")
-
         campo_inicio = ui.input("Inicio del periodo").props(
             "type=date stack-label"
         ).classes("w-full")
-
         campo_fin = ui.input("Fin del periodo").props(
             "type=date stack-label"
         ).classes("w-full")
-
         ui.button("Registrar pago", on_click=guardar_pago)
 
     tabla_cuotas = ui.table(
