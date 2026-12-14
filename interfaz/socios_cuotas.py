@@ -159,7 +159,15 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
         title="Socios registrados",
     ).classes("w-full")
 
+    def abrir_ficha() -> None:
+        if not tabla.selected:
+            ui.notify("Selecciona un socio en la tabla.", type="negative")
+            return
+        socio_id = tabla.selected[0]["id"]
+        ui.navigate.to(f"/socios/{socio_id}")
+
     with tabla.add_slot("top-right"):
+        ui.button("Ver ficha", on_click=abrir_ficha).props("outline")
         ui.button("Editar socio", on_click=abrir_edicion)
         ui.button("Dar de baja", on_click=abrir_baja, color="negative")
 

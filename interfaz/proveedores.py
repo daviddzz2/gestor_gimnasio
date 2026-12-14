@@ -1,0 +1,100 @@
+from urllib.parse import quote
+
+from nicegui import ui
+
+from interfaz.imagenes import subir_imagen, url_imagen
+from servicios.gimnasio import ReglaGimnasio
+from servicios.proveedores import TIPOS_SOLICITUD
+
+
+ICONOS = ("inventory_2", "build", "request_quote", "engineering")
+
+
+def vista_proveedores(servicio):
+    ui.label("Proveedores").classes("gym-titulo")
+
+    @ui.refreshable
+    def historial():
+        ui.label("Solicitudes registradas").classes("text-xl font-bold")
+        filas = servicio.repositorio.listar_solicitudes()
+        if not filas:
+            ui.label("Elige arriba qué necesitas para preparar tu primera solicitud.")
+        for fila in filas:
+            with ui.expansion(
+                f"{fila['tipo']} · {fila['asunto']} · {fila['proveedor']}",
+                icon="description",
+            ).classes("w-full"):
+                ui.label(fila["fecha"][:10])
+                ui.label(fila["descripcion"]).classes("whitespace-pre-wrap")
+                cuerpo = fila["descripcion"]
+                if fila["cantidad"] is not None:
+                    unidades = f"Unidades solicitadas: {fila['cantidad']}"
+                    ui.label(unidades)
+                    cuerpo += "\n" + unidades
+                if fila["incidencia_id"] is not None:
+                    detalle = f"{fila['equipo']} · {fila['ubicacion']}"
+                    ui.label(f"Incidencia #{fila['incidencia_id']} · {detalle} · {fila['estado_incidencia']}")
+                    cuerpo += "\n" + detalle
+                if fila["imagen"]:
+                    ui.image(url_imagen(fila["imagen"])).classes("w-full max-w-sm rounded-lg")
+                if fila["correo"]:
+                    destino = quote(fila["correo"], safe="@")
+                    asunto = quote(fila["asunto"])
+                    ui.link(
+                        "Abrir borrador de correo",
+                        f"mailto:{destino}?subject={asunto}&body={quote(cuerpo)}",
+                    ).classes("text-orange-4")
+                    if fila["imagen"]:
+                        ui.label("Adjunta la foto manualmente si decides enviar el correo.")
+
+    def abrir(tipo):
+        imagen_adjunta = None
+
+        def guardar_imagen(imagen):
+            nonlocal imagen_adjunta
+            imagen_adjunta = imagen
+            vista_imagen.set_source(url_imagen(imagen))
+            vista_imagen.set_visibility(True)
+
+        with ui.dialog() as dialogo, ui.card().classes("w-full max-w-xl"):
+            ui.label(tipo).classes("text-xl font-bold")
+            proveedor = ui.input("Nombre del proveedor").classes("w-full")
+            correo = ui.input("Correo del proveedor (opcional)").classes("w-full")
+            asunto = ui.input("Asunto").classes("w-full")
+            descripcion = ui.textarea("Descripción").classes("w-full")
+            cantidad = equipo = ubicacion = None
+            if tipo == "Pedir equipamiento":
+                cantidad = ui.number("Unidades", value=1, min=1, step=1)
+            if tipo == "Comunicar avería":
+                with ui.row().classes("w-full"):
+                    equipo = ui.input("Máquina o equipo")
+                    ubicacion = ui.input("Sala o ubicación")
+                vista_imagen = ui.image().classes("w-full max-w-xs")
+                vista_imagen.set_visibility(False)
+                subir_imagen("Adjuntar foto de la avería", guardar_imagen)
+
+            def guardar():
+                try:
+                    servicio.registrar(
+                        tipo, proveedor.value, correo.value, asunto.value, descripcion.value,
+                        equipo=equipo.value if equipo is not None else None,
+                        ubicacion=ubicacion.value if ubicacion is not None else None,
+                        cantidad=cantidad.value if cantidad is not None else None,
+                        imagen=imagen_adjunta,
+                    )
+                except ReglaGimnasio as error:
+                    ui.notify(str(error), type="negative")
+                    return
+                dialogo.close()
+                historial.refresh()
+                ui.notify("Solicitud guardada.", type="positive")
+
+            with ui.row():
+                ui.button("Cancelar", on_click=dialogo.close).props("flat")
+                ui.button("Registrar solicitud", on_click=guardar)
+        dialogo.open()
+
+    with ui.element("section").classes("gym-rejilla"):
+        for tipo, icono in zip(TIPOS_SOLICITUD, ICONOS):
+            ui.button(tipo, icon=icono, on_click=lambda t=tipo: abrir(t)).classes("min-h-16")
+    historial()
