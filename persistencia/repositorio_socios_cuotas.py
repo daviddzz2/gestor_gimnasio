@@ -4,8 +4,8 @@ from datetime import date
 from pathlib import Path
 
 from excepciones import NumeroSocioDuplicado, SocioNoEncontrado
-from modelos.socio import Socio
 from modelos.cuota import Cuota
+from modelos.socio import Socio
 from persistencia.base_datos import RUTA_BASE_DATOS, conectar
 
 
@@ -63,6 +63,38 @@ class RepositorioSociosCuotas:
             for fila in filas
         ]
 
+    def actualizar_datos_socio(
+        self, socio_id: int, nombre: str, contacto: str
+    ) -> None:
+        """Actualiza el nombre y el contacto de una ficha existente."""
+        with closing(conectar(self._ruta)) as conexion, conexion:
+            cursor = conexion.execute(
+                """
+                UPDATE socios
+                SET nombre = ?, contacto = ?
+                WHERE id = ?
+                """,
+                (nombre, contacto, socio_id),
+            )
+
+            if cursor.rowcount == 0:
+                raise SocioNoEncontrado(socio_id)
+
+    def dar_de_baja_socio(self, socio_id: int) -> None:
+        """Marca al socio como inactivo y conserva su ficha."""
+        with closing(conectar(self._ruta)) as conexion, conexion:
+            cursor = conexion.execute(
+                """
+                UPDATE socios
+                SET activo = 0
+                WHERE id = ?
+                """,
+                (socio_id,),
+            )
+
+            if cursor.rowcount == 0:
+                raise SocioNoEncontrado(socio_id)
+
     def guardar_cuota(self, cuota: Cuota) -> Cuota:
         """Guarda el pago si existe el socio y devuelve la cuota con su ID."""
         with closing(conectar(self._ruta)) as conexion, conexion:
@@ -118,34 +150,42 @@ class RepositorioSociosCuotas:
             for fila in filas
         ]
 
-    def actualizar_datos_socio(
-        self, socio_id: int, nombre: str, contacto: str
-    ) -> None:
-        """Actualiza el nombre y el contacto de una ficha existente."""
-        with closing(conectar(self._ruta)) as conexion, conexion:
-            cursor = conexion.execute(
+    def listar_socios_activos_sin_cuota_vigente(
+        self, fecha: date
+    ) -> list[tuple[str, str, bool, bool]]:
+        """Devuelve número, nombre y si hay cuotas pasadas o futuras."""
+        dia = fecha.isoformat()
+
+        with closing(conectar(self._ruta)) as conexion:
+            filas = conexion.execute(
                 """
-                UPDATE socios
-                SET nombre = ?, contacto = ?
-                WHERE id = ?
+                SELECT s.numero, s.nombre,
+                       EXISTS (
+                           SELECT 1 FROM cuotas AS c
+                           WHERE c.socio_id = s.id AND c.fin_periodo < :dia
+                       ) AS tiene_cuota_pasada,
+                       EXISTS (
+                           SELECT 1 FROM cuotas AS c
+                           WHERE c.socio_id = s.id AND c.inicio_periodo > :dia
+                       ) AS tiene_cuota_futura
+                FROM socios AS s
+                WHERE s.activo = 1
+                  AND NOT EXISTS (
+                      SELECT 1 FROM cuotas AS c
+                      WHERE c.socio_id = s.id
+                        AND :dia BETWEEN c.inicio_periodo AND c.fin_periodo
+                  )
+                ORDER BY s.nombre COLLATE NOCASE, s.numero
                 """,
-                (nombre, contacto, socio_id),
+                {"dia": dia},
+            ).fetchall()
+
+        return [
+            (
+                fila["numero"],
+                fila["nombre"],
+                bool(fila["tiene_cuota_pasada"]),
+                bool(fila["tiene_cuota_futura"]),
             )
-
-            if cursor.rowcount == 0:
-                raise SocioNoEncontrado(socio_id)
-
-    def dar_de_baja_socio(self, socio_id: int) -> None:
-        """Marca al socio como inactivo y conserva su ficha."""
-        with closing(conectar(self._ruta)) as conexion, conexion:
-            cursor = conexion.execute(
-                """
-                UPDATE socios
-                SET activo = 0
-                WHERE id = ?
-                """,
-                (socio_id,),
-            )
-
-            if cursor.rowcount == 0:
-                raise SocioNoEncontrado(socio_id)
+            for fila in filas
+        ]

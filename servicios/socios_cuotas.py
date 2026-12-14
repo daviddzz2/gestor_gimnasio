@@ -30,6 +30,10 @@ class ServicioSociosCuotas:
         )
         return self._repositorio.guardar_socio(socio)
 
+    def listar_socios(self) -> list[Socio]:
+        """Devuelve los socios registrados para mostrarlos en la interfaz."""
+        return self._repositorio.listar_socios()
+
     def editar_socio(self, socio_id: int, nombre: str, contacto: str) -> None:
         """Valida y guarda los cambios en la ficha de un socio."""
         nombre, contacto = self._validar_nombre_y_contacto(nombre, contacto)
@@ -52,10 +56,6 @@ class ServicioSociosCuotas:
             raise DatosSocioInvalidos("Introduce un dato de contacto.")
 
         return nombre, contacto
-
-    def listar_socios(self) -> list[Socio]:
-        """Devuelve los socios registrados para mostrarlos en la interfaz."""
-        return self._repositorio.listar_socios()
 
     def registrar_pago(
         self,
@@ -99,3 +99,23 @@ class ServicioSociosCuotas:
     def listar_cuotas_de_socio(self, socio_id: int) -> list[Cuota]:
         """Devuelve el historial de pagos del socio."""
         return self._repositorio.listar_cuotas_de_socio(socio_id)
+
+    def listar_avisos_cuotas(
+        self, fecha: date | None = None
+    ) -> list[dict[str, str]]:
+        """Devuelve los avisos de cuotas para la fecha indicada."""
+        dia = fecha if fecha is not None else date.today()
+        socios = self._repositorio.listar_socios_activos_sin_cuota_vigente(dia)
+
+        avisos = []
+        for numero, nombre, tiene_cuota_pasada, tiene_cuota_futura in socios:
+            if tiene_cuota_pasada:
+                motivo = "Cuota vencida"
+            elif tiene_cuota_futura:
+                motivo = "Cuota aún no iniciada"
+            else:
+                motivo = "Sin cuota registrada"
+
+            avisos.append({"numero": numero, "nombre": nombre, "motivo": motivo})
+
+        return avisos
