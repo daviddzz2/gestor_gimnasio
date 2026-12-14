@@ -98,7 +98,7 @@ def vista_personal(catalogo):
         with ui.dialog() as dialogo, ui.card().classes("w-full max-w-xl"):
             subtitulo("Nuevo plan personal")
             entrenador = selector("Entrenador", profesores)
-            nombre = ui.input("Nombre", placeholder="Fuerza inicial").classes("w-full")
+            nombre = ui.input("Nombre", placeholder="Fuerza desde cero").classes("w-full")
             horario = ui.input("Horario", placeholder="Lunes y miércoles, 18:00–19:00").classes("w-full")
             descripcion = ui.textarea("Descripción").classes("w-full")
 

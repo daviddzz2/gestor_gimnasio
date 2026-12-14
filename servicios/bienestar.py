@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from datos.ejemplos_presentacion import ENTRENADORES_EJEMPLO
 from servicios.gimnasio import DIAS_VENCIMIENTO, ReglaGimnasio, ahora, requerido
 
 
@@ -23,30 +24,30 @@ class CatalogoEntrenamiento:
             """)
 
     def cargar_ejemplos(self):
-        ejemplos = (
-            ("Laura Vega", "Fuerza y movilidad", "Pilates, GAP", "Lunes y miércoles, tardes",
-             "Fuerza inicial", "Lunes y miércoles, 18:00–19:00", "Técnica y progresión de cuerpo completo."),
-            ("Diego Ríos", "Acondicionamiento", "Ciclo, Boxeo", "Martes y jueves, mañanas",
-             "Condición física", "Martes y jueves, 10:00–11:00", "Trabajo de resistencia y fuerza general."),
-            ("Nora Martín", "Entrenamiento funcional", "Body Pump, Body Balance", "Viernes, tardes",
-             "Tren inferior", "Viernes, 17:00–18:00", "Ejercicios de fuerza para piernas y glúteos."),
-        )
         with self.repo.escritura() as db:
             if db.execute("SELECT 1 FROM planes_personales LIMIT 1").fetchone():
                 raise ReglaGimnasio("Ya hay planes publicados en el catálogo.")
-            for nombre, especialidad, clases, horario, plan, franja, descripcion in ejemplos:
+            for entrenador in ENTRENADORES_EJEMPLO:
                 identificador = db.execute(
                     "INSERT INTO entrenadores(nombre,especialidad) VALUES (?,?)",
-                    (f"{nombre} (ejemplo)", especialidad),
+                    (entrenador["nombre"], entrenador["especialidad"]),
                 ).lastrowid
                 db.execute(
                     "INSERT INTO perfiles_profesores VALUES (?,?,?,?)",
-                    (identificador, "", clases, horario),
+                    (
+                        identificador,
+                        entrenador["contacto"],
+                        entrenador["clases"],
+                        entrenador["horario"],
+                    ),
                 )
-                db.execute(
-                    "INSERT INTO planes_personales(entrenador_id,nombre,horario,descripcion) VALUES (?,?,?,?)",
-                    (identificador, plan, franja, descripcion),
-                )
+                for nombre, horario, descripcion in entrenador["planes"]:
+                    db.execute(
+                        """INSERT INTO planes_personales(
+                               entrenador_id,nombre,horario,descripcion
+                           ) VALUES (?,?,?,?)""",
+                        (identificador, nombre, horario, descripcion),
+                    )
 
     def profesores(self):
         return self.repo.consultar("""
