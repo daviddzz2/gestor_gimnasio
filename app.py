@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from nicegui import app as servidor, run, ui
 
@@ -16,17 +16,16 @@ from interfaz.panel import (
 )
 from interfaz.socios_cuotas import mostrar_socios_cuotas
 from persistencia.archivos import RepositorioArchivos
-from persistencia.base_datos import RUTA_BASE_DATOS, inicializar_base_datos
+from persistencia.base_datos import inicializar_base_datos
 from persistencia.datos_presentacion import asegurar_cuotas_iniciales
 from persistencia.operaciones import Operaciones
 from persistencia.repositorio_socios_cuotas import RepositorioSociosCuotas
 from servicios.bienestar import CatalogoEntrenamiento, CatalogoNutricion
 from servicios.exportacion import (
-    guardar_exportaciones_diarias,
     preparar_historico_aforo,
     simular_prevision_aforo,
 )
-from servicios.gimnasio import Gimnasio, ZONA
+from servicios.gimnasio import Gimnasio
 from servicios.proveedores import ServicioProveedores
 from servicios.reloj_simulacion import RelojSimulacion
 from servicios.socios_cuotas import ServicioSociosCuotas
@@ -34,20 +33,6 @@ from servicios.socios_cuotas import ServicioSociosCuotas
 
 reloj_simulacion = RelojSimulacion()
 LOG = logging.getLogger(__name__)
-
-
-async def exportar_historicos_diarios(gimnasio):
-    while True:
-        try:
-            await run.io_bound(
-                guardar_exportaciones_diarias,
-                gimnasio,
-                RUTA_BASE_DATOS.parent / "exportaciones",
-                datetime.now(ZONA).date(),
-            )
-        except (OSError, sqlite3.Error, ValueError):
-            LOG.exception("No se pudieron guardar los históricos diarios.")
-        await asyncio.sleep(24 * 60 * 60)
 
 
 async def actualizar_prevision_para_simulacion(gimnasio):
@@ -136,10 +121,9 @@ def main():
     tareas_fondo = []
 
     async def iniciar_tareas_fondo():
-        tareas_fondo.extend((
-            asyncio.create_task(exportar_historicos_diarios(gimnasio)),
-            asyncio.create_task(actualizar_prevision_para_simulacion(gimnasio)),
-        ))
+        tareas_fondo.append(
+            asyncio.create_task(actualizar_prevision_para_simulacion(gimnasio))
+        )
 
     async def detener_tareas_fondo():
         for tarea in tareas_fondo:

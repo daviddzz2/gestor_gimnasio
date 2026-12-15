@@ -398,6 +398,16 @@ class Gimnasio:
             (inicio.isoformat(), fin.isoformat()),
         )
 
+    def rango_historico_aforo(self):
+        filas = self.repo.consultar(
+            """SELECT MIN(substr(fecha_hora,1,10)) AS desde,
+                      MAX(substr(fecha_hora,1,10)) AS hasta
+               FROM entradas_gimnasio"""
+        )
+        if not filas or filas[0]["desde"] is None:
+            return None
+        return filas[0]["desde"], filas[0]["hasta"]
+
     def establecer_prevision_aforo(self, previsiones):
         resultado = {}
         for fila in previsiones:
@@ -593,25 +603,6 @@ class Gimnasio:
                  AND (? IS NULL OR e.socio_id=?)
                ORDER BY e.fecha_hora DESC""",
             (inicio.isoformat(), fin.isoformat(), socio_id, socio_id),
-        )
-
-    def asistencias_clases(self, desde, hasta):
-        inicio, fin = periodo(desde, hasta)
-        return self.repo.consultar(
-            """SELECT s.inicio AS fecha_hora,a.nombre AS actividad,
-                      socios.numero AS numero_socio,socios.nombre AS socio,
-                      CASE r.asistencia
-                          WHEN 1 THEN 'Asistió'
-                          WHEN 0 THEN 'No asistió'
-                          ELSE 'Por marcar'
-                      END AS asistencia
-               FROM sesiones s
-               JOIN actividades a ON a.id=s.actividad_id
-               JOIN reservas r ON r.sesion_id=s.id
-               JOIN socios ON socios.id=r.socio_id
-               WHERE substr(s.inicio,1,10) BETWEEN ? AND ? AND s.cerrada=1
-               ORDER BY s.inicio,a.nombre,socios.nombre""",
-            (inicio.isoformat(), fin.isoformat()),
         )
 
     def visitas_por_horario(self, desde, hasta):

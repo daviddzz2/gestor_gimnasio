@@ -1,8 +1,10 @@
+import sqlite3
 from datetime import timedelta
 
-from nicegui import ui
+from nicegui import run, ui
 
 from servicios.bienestar import detalles_inicio
+from servicios.exportacion import generar_csv_aforo_historico
 from servicios.gimnasio import DIAS_VENCIMIENTO
 
 
@@ -106,9 +108,36 @@ def panel_aforo(gimnasio, refrescar_indicadores=None):
                 }],
             }
 
-        ui.label("Personas que han entrado · últimos 30 días").classes(
-            "text-lg font-semibold"
-        )
+        with ui.row().classes("w-full items-center justify-between"):
+            ui.label("Personas que han entrado · últimos 30 días").classes(
+                "text-lg font-semibold"
+            )
+
+            async def exportar_historico():
+                boton_csv.disable()
+                try:
+                    contenido = await run.io_bound(
+                        generar_csv_aforo_historico, gimnasio
+                    )
+                except (sqlite3.Error, ValueError) as error:
+                    ui.notify(f"No se pudo generar el CSV: {error}", type="negative")
+                else:
+                    ui.download(
+                        contenido,
+                        "aforo_historico.csv",
+                        media_type="text/csv",
+                    )
+                    ui.notify("CSV del aforo histórico descargado.", type="positive")
+                finally:
+                    boton_csv.enable()
+
+            boton_csv = ui.button(
+                "Descargar CSV",
+                icon="download",
+                color="primary",
+                on_click=exportar_historico,
+            ).props("no-caps")
+
         grafico = ui.echart(opciones_grafico()).classes("w-full h-72")
         ultimo_minuto = [gimnasio.ahora().replace(second=0, microsecond=0)]
 
