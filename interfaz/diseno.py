@@ -11,7 +11,7 @@ PESTANAS = (
     ("Agenda de clases", "/agenda"), ("Asistencia", "/asistencia"),
     ("Avisos", "/avisos"),
     ("Entrenamiento personal", "/personal"), ("Nutrición", "/nutricion"),
-    ("Equipamiento", "/equipamiento"), ("Proveedores", "/proveedores"),
+    ("Equipamiento", "/equipamiento"),
 )
 
 ESTILOS = """

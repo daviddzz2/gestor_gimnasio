@@ -12,7 +12,7 @@ ICONOS = ("inventory_2", "build", "request_quote", "engineering")
 
 
 def vista_proveedores(servicio):
-    ui.label("Proveedores").classes("gym-titulo")
+    ui.label("Equipamiento").classes("gym-titulo")
 
     @ui.refreshable
     def historial():
