@@ -3,7 +3,7 @@ from nicegui import ui
 from interfaz.bienestar import vista_nutricion, vista_personal, vista_profesores
 from interfaz.mapa import vista_mapa
 from interfaz.calendario import vista_calendario
-from interfaz.proveedores import vista_proveedores
+from interfaz.proveedores import vista_equipamiento
 from interfaz.diseno import aplicar_diseno, cabecera
 from interfaz.panel import (
     vista_agenda, vista_avisos, vista_entrenadores,
@@ -54,7 +54,11 @@ def main():
     registrar_pagina("/agenda", "Agenda", lambda: vista_calendario(gimnasio))
     registrar_pagina("/asistencia", "Asistencia", lambda: vista_agenda(gimnasio, solo_asistencia=True))
     registrar_pagina("/avisos", "Avisos", lambda: vista_avisos(socios, gimnasio))
-    registrar_pagina("/equipamiento", "Equipamiento", lambda: vista_proveedores(proveedores))
+    registrar_pagina(
+        "/equipamiento",
+        "Equipamiento",
+        lambda: vista_equipamiento(proveedores, gimnasio),
+    )
 
     registrar_pagina("/personal", "Entrenamiento personal", lambda: vista_personal(catalogo))
     registrar_pagina("/profesores", "Profesores", lambda: vista_profesores(catalogo))
