@@ -4,7 +4,6 @@ from datetime import date
 from nicegui import ui
 
 from interfaz.panel import formulario_sesion, gestionar_sesion, ejecutar
-from servicios.gimnasio import ahora
 
 
 MESES = ("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -50,13 +49,16 @@ def color_clase(nombre):
 
 def vista_calendario(gimnasio):
     ui.add_head_html(ESTILOS)
-    hoy = ahora().date()
+    hoy_inicial = gimnasio.ahora().date()
     ui.label("Agenda de clases").classes("gym-titulo")
     with ui.row().classes("items-center"):
         mes = ui.select(
-            {i: nombre for i, nombre in enumerate(MESES, 1)}, value=hoy.month, label="Mes"
+            {i: nombre for i, nombre in enumerate(MESES, 1)},
+            value=hoy_inicial.month, label="Mes",
         ).classes("min-w-40")
-        anio = ui.number("Año", value=hoy.year, min=1900, max=9998, step=1).classes("w-28")
+        anio = ui.number(
+            "Año", value=hoy_inicial.year, min=1900, max=9998, step=1
+        ).classes("w-28")
         actividad = ui.input("Nueva actividad")
         ui.button("Crear actividad", on_click=lambda: ejecutar(
             lambda: gimnasio.crear_actividad(actividad.value),
@@ -85,6 +87,7 @@ def vista_calendario(gimnasio):
                                 f"{clase['entrenador']} · {clase['sala']} · "
                                 f"{clase['ocupadas']}/{clase['aforo']} plazas ocupadas"
                             )
+                            ui.label(gimnasio.estado_sesion(clase)).classes("text-grey-4")
                     if clase.get("id") is not None:
                         with ui.row():
                             ui.button("Editar", on_click=lambda c=clase: formulario_sesion(
@@ -101,6 +104,7 @@ def vista_calendario(gimnasio):
         if anio.value is None or not 1900 <= anio.value <= 9998 or int(anio.value) != anio.value:
             ui.label("Introduce un año válido.")
             return
+        hoy = gimnasio.ahora().date()
         primero = date(int(anio.value), mes.value, 1)
         ultimo = primero.replace(day=monthrange(primero.year, primero.month)[1])
         sesiones = gimnasio.sesiones(primero.isoformat(), ultimo.isoformat())
@@ -150,4 +154,21 @@ def vista_calendario(gimnasio):
 
     mes.on_value_change(lambda _: calendario.refresh())
     anio.on_value_change(lambda _: calendario.refresh())
+    momento_anterior = [None]
+    mes_anterior = [(hoy_inicial.year, hoy_inicial.month)]
+
+    def actualizar_si_cambia_el_minuto():
+        momento = gimnasio.ahora()
+        clave = momento.date(), momento.hour, momento.minute
+        mes_actual = momento.year, momento.month
+        if mes_actual != mes_anterior[0]:
+            if (anio.value, mes.value) == mes_anterior[0]:
+                anio.set_value(momento.year)
+                mes.set_value(momento.month)
+            mes_anterior[0] = mes_actual
+        if clave != momento_anterior[0]:
+            momento_anterior[0] = clave
+            calendario.refresh()
+
+    ui.timer(1.0, actualizar_si_cambia_el_minuto)
     calendario()

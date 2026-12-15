@@ -1,3 +1,4 @@
+import random
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -56,8 +57,13 @@ def fecha_hora(valor):
 
 
 class Gimnasio:
-    def __init__(self, repositorio: Operaciones):
+    def __init__(self, repositorio: Operaciones, reloj=None):
         self.repo = repositorio
+        self._reloj = reloj or ahora
+        self._ultimo_minuto_asistencia_automatica = None
+
+    def ahora(self):
+        return self._reloj()
 
     def socios(self):
         return self.repo.consultar(
@@ -138,6 +144,16 @@ class Gimnasio:
             (inicio.isoformat(), (fin + timedelta(days=1)).isoformat()),
         )
 
+    def estado_sesion(self, sesion):
+        if sesion["cerrada"]:
+            return "Asistencia cerrada"
+        momento = self.ahora().replace(tzinfo=None)
+        if momento < fecha_hora(sesion["inicio"]):
+            return "Programada"
+        if momento < fecha_hora(sesion["fin"]):
+            return "En curso"
+        return "Pendiente de cierre"
+
     def guardar_sesion(self, actividad, entrenador, inicio, fin, sala, aforo, sesion_id=None):
         inicio_dt, fin_dt = fecha_hora(inicio), fecha_hora(fin)
         if fin_dt <= inicio_dt:
@@ -176,7 +192,7 @@ class Gimnasio:
                        sala=?, aforo=? WHERE id=?""",
                     (*datos, sesion_id),
                 )
-                if inicio_dt > ahora().replace(tzinfo=None):
+                if inicio_dt > self.ahora().replace(tzinfo=None):
                     self._promover(db, sesion_id, int(aforo))
 
     @staticmethod
@@ -219,7 +235,10 @@ class Gimnasio:
         with self.repo.escritura() as db:
             sesion = self._sesion(db, sesion_id)
             self._exigir_socio_activo(db, socio_id)
-            if sesion["cerrada"] or fecha_hora(sesion["inicio"]) <= ahora().replace(tzinfo=None):
+            if (
+                sesion["cerrada"]
+                or fecha_hora(sesion["inicio"]) <= self.ahora().replace(tzinfo=None)
+            ):
                 raise ReglaGimnasio("Solo se pueden reservar sesiones futuras.")
             previa = db.execute(
                 "SELECT id, estado FROM reservas WHERE sesion_id=? AND socio_id=?",
@@ -264,7 +283,10 @@ class Gimnasio:
             if not reserva or reserva["estado"] == "Cancelada":
                 raise ReglaGimnasio("Selecciona una reserva activa.")
             sesion = self._sesion(db, reserva["sesion_id"])
-            if sesion["cerrada"] or fecha_hora(sesion["inicio"]) <= ahora().replace(tzinfo=None):
+            if (
+                sesion["cerrada"]
+                or fecha_hora(sesion["inicio"]) <= self.ahora().replace(tzinfo=None)
+            ):
                 raise ReglaGimnasio("Solo se pueden cancelar reservas de sesiones futuras.")
             db.execute(
                 "UPDATE reservas SET estado='Cancelada', cancelada=? WHERE id=?",
@@ -280,14 +302,17 @@ class Gimnasio:
             if not reserva or reserva["estado"] != "Confirmada":
                 raise ReglaGimnasio("Selecciona una reserva confirmada.")
             sesion = self._sesion(db, reserva["sesion_id"])
-            if sesion["cerrada"] or fecha_hora(sesion["inicio"]) > ahora().replace(tzinfo=None):
+            if (
+                sesion["cerrada"]
+                or fecha_hora(sesion["inicio"]) > self.ahora().replace(tzinfo=None)
+            ):
                 raise ReglaGimnasio("Registra la asistencia entre el comienzo y el cierre de la sesión.")
             db.execute("UPDATE reservas SET asistencia=? WHERE id=?", (int(asistio), reserva_id))
 
     def cerrar_asistencia(self, sesion_id):
         with self.repo.escritura() as db:
             sesion = self._sesion(db, sesion_id)
-            if fecha_hora(sesion["fin"]) > ahora().replace(tzinfo=None):
+            if fecha_hora(sesion["fin"]) > self.ahora().replace(tzinfo=None):
                 raise ReglaGimnasio("Espera a que termine la sesión.")
             if db.execute(
                 """SELECT 1 FROM reservas WHERE sesion_id=? AND estado='Confirmada'
@@ -295,6 +320,38 @@ class Gimnasio:
             ).fetchone():
                 raise ReglaGimnasio("Marca la asistencia de todas las reservas confirmadas.")
             db.execute("UPDATE sesiones SET cerrada=1 WHERE id=?", (sesion_id,))
+
+    def procesar_asistencias_automaticas(self, generador=None):
+        momento = self.ahora().replace(tzinfo=None)
+        minuto = momento.replace(second=0, microsecond=0)
+        if minuto == self._ultimo_minuto_asistencia_automatica:
+            return 0
+        generador = generador or random
+        cerradas = 0
+        with self.repo.escritura() as db:
+            sesiones = db.execute(
+                "SELECT id FROM sesiones WHERE cerrada=0 AND fin<=?",
+                (momento.isoformat(timespec="minutes"),),
+            ).fetchall()
+            for sesion in sesiones:
+                reservas = db.execute(
+                    """SELECT id FROM reservas
+                       WHERE sesion_id=? AND estado='Confirmada' AND asistencia IS NULL""",
+                    (sesion["id"],),
+                ).fetchall()
+                for reserva in reservas:
+                    asistencia = int(generador.random() < 0.75)
+                    db.execute(
+                        "UPDATE reservas SET asistencia=? WHERE id=?",
+                        (asistencia, reserva["id"]),
+                    )
+                db.execute(
+                    "UPDATE sesiones SET cerrada=1 WHERE id=?",
+                    (sesion["id"],),
+                )
+                cerradas += 1
+        self._ultimo_minuto_asistencia_automatica = minuto
+        return cerradas
 
     @staticmethod
     def _cobertura(filas, hoy):

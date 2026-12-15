@@ -2,14 +2,15 @@ import json
 
 from nicegui import ui
 
+from servicios.reloj_simulacion import VELOCIDADES
+
 
 PESTANAS = (
     ("Inicio", "/"), ("Socios y cuotas", "/socios"),
     ("Entrenadores", "/entrenadores"), ("Rutinas", "/rutinas"),
     ("Agenda de clases", "/agenda"), ("Asistencia", "/asistencia"),
     ("Avisos", "/avisos"), ("Informes", "/informes"),
-    ("Entrenamiento personal", "/personal"), ("Profesores", "/profesores"),
-    ("Nutrición", "/nutricion"), ("Mapa", "/mapa"),
+    ("Entrenamiento personal", "/personal"), ("Nutrición", "/nutricion"),
     ("Equipamiento", "/equipamiento"), ("Proveedores", "/proveedores"),
 )
 
@@ -27,6 +28,9 @@ body.body--dark { background:#101113; color:#f7f7f8; }
              border-bottom:3px solid transparent; font-weight:650; }
 .gym-nav a:hover,.gym-nav a:focus-visible { background:#28282c; color:white; }
 .gym-nav a.actual { border-color:#ff862b; color:#ff862b; background:#282019; }
+.gym-reloj {width:100%;padding-block:8px;gap:8px;align-items:center;flex-wrap:wrap}
+.gym-reloj-estado {color:#c7c9d0;font-size:13px}
+.gym-reloj-velocidad {width:105px}
 .gym-titulo { font-size:clamp(27px,4vw,46px); font-weight:850; letter-spacing:-.03em; }
 .gym-portada { padding:clamp(20px,4vw,40px); background:linear-gradient(112deg,#191b1e,#382618);
                border:1px solid #684124; border-radius:18px; width:100%; }
@@ -63,7 +67,7 @@ def aplicar_diseno():
     ui.add_head_html(ESTILOS)
 
 
-def cabecera(ruta):
+def cabecera(ruta, reloj, gimnasio):
     with ui.element("header").classes("gym-cabecera"):
         with ui.column().classes("gym-marco"):
             with ui.row().classes("gym-cabecera-controles"):
@@ -95,6 +99,42 @@ def cabecera(ruta):
 
                 selector.on_value_change(cambiar_vista)
                 ui.context.client.on_connect(restaurar_vista)
+            with ui.row().classes("gym-reloj"):
+                estado = ui.label().classes("gym-reloj-estado")
+                velocidad = ui.select(
+                    VELOCIDADES,
+                    value=reloj.velocidad,
+                    label="Velocidad",
+                ).classes("gym-reloj-velocidad")
+                iniciar = ui.button("Iniciar simulación", icon="play_arrow")
+                pausar = ui.button("Pausar", icon="pause")
+                real = ui.button("Usar hora real", icon="restart_alt").props("outline")
+
+                def actualizar_reloj():
+                    momento = reloj.ahora()
+                    prefijo = "Simulación" if reloj.activa else "Hora real"
+                    if reloj.activa:
+                        gimnasio.procesar_asistencias_automaticas()
+                        prefijo += (
+                            f" en marcha · {VELOCIDADES[reloj.velocidad]}/s"
+                            if reloj.en_marcha else " pausada"
+                        )
+                    estado.set_text(f"{prefijo}: {momento:%d/%m/%Y %H:%M:%S}")
+                    iniciar.set_text(
+                        "Reanudar simulación" if reloj.activa else "Iniciar simulación"
+                    )
+                    iniciar.set_visibility(not reloj.en_marcha)
+                    pausar.set_visibility(reloj.en_marcha)
+                    real.set_visibility(reloj.activa)
+
+                iniciar.on_click(reloj.iniciar)
+                pausar.on_click(reloj.pausar)
+                real.on_click(reloj.usar_tiempo_real)
+                velocidad.on_value_change(
+                    lambda evento: reloj.cambiar_velocidad(evento.value)
+                )
+                ui.timer(1.0, actualizar_reloj)
+                actualizar_reloj()
             with ui.element("nav").classes("gym-nav"):
                 for nombre, destino in PESTANAS:
                     enlace = ui.link(nombre, destino)

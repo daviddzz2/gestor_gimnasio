@@ -324,7 +324,7 @@ def gestionar_sesion(gimnasio, sesion, actualizar_agenda, solo_asistencia=False)
 
 def vista_agenda(gimnasio, solo_asistencia=False):
     ui.label("Asistencia" if solo_asistencia else "Agenda de clases").classes("gym-titulo")
-    hoy = ahora().date()
+    hoy = gimnasio.ahora().date()
     if not solo_asistencia:
         with ui.row().classes("items-center"):
             actividad = ui.input("Nueva actividad")
@@ -338,7 +338,12 @@ def vista_agenda(gimnasio, solo_asistencia=False):
     with ui.row().classes("items-center"):
         desde = fecha("Desde", hoy - timedelta(days=6) if solo_asistencia else hoy)
         hasta = fecha("Hasta", hoy if solo_asistencia else hoy + timedelta(days=6))
-        ui.button("Aplicar fechas", on_click=lambda: agenda.refresh()).props("outline")
+
+        def aplicar_fechas():
+            seguir_hoy[0] = False
+            agenda.refresh()
+
+        ui.button("Aplicar fechas", on_click=aplicar_fechas).props("outline")
 
     @ui.refreshable
     def agenda():
@@ -362,8 +367,7 @@ def vista_agenda(gimnasio, solo_asistencia=False):
                     f"{sesion['entrenador']} · {sesion['sala']} · "
                     f"{sesion['ocupadas']}/{sesion['aforo']} plazas ocupadas"
                 )
-                if sesion["cerrada"]:
-                    ui.label("Asistencia cerrada")
+                ui.label(gimnasio.estado_sesion(sesion)).classes("text-grey-4")
                 with ui.row():
                     if not solo_asistencia:
                         ui.button("Editar sesión", on_click=lambda s=sesion: formulario_sesion(
@@ -375,6 +379,25 @@ def vista_agenda(gimnasio, solo_asistencia=False):
                             gimnasio, s, agenda.refresh, solo_asistencia
                         ),
                     )
+    momento_anterior = [None]
+    fecha_anterior = [hoy]
+    seguir_hoy = [True]
+
+    def actualizar_si_cambia_el_minuto():
+        momento = gimnasio.ahora()
+        clave = momento.date(), momento.hour, momento.minute
+        if momento.date() != fecha_anterior[0]:
+            fecha_anterior[0] = momento.date()
+            if seguir_hoy[0]:
+                inicio = momento.date() - timedelta(days=6) if solo_asistencia else momento.date()
+                fin = momento.date() if solo_asistencia else momento.date() + timedelta(days=6)
+                desde.set_value(inicio.isoformat())
+                hasta.set_value(fin.isoformat())
+        if clave != momento_anterior[0]:
+            momento_anterior[0] = clave
+            agenda.refresh()
+
+    ui.timer(1.0, actualizar_si_cambia_el_minuto)
     agenda()
 
 

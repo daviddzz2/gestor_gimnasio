@@ -17,16 +17,11 @@ from persistencia.repositorio_socios_cuotas import RepositorioSociosCuotas
 from servicios.bienestar import CatalogoEntrenamiento
 from servicios.gimnasio import Gimnasio
 from servicios.proveedores import ServicioProveedores
+from servicios.reloj_simulacion import RelojSimulacion
 from servicios.socios_cuotas import ServicioSociosCuotas
 
 
-def registrar_pagina(ruta, titulo, contenido):
-    @ui.page(ruta, title=f"{titulo} | Gestor de gimnasio")
-    def pagina():
-        aplicar_diseno()
-        cabecera(ruta)
-        with ui.column().classes("gym-marco gym-contenido"):
-            contenido()
+reloj_simulacion = RelojSimulacion()
 
 
 def main():
@@ -38,8 +33,16 @@ def main():
     proveedores = ServicioProveedores(archivos)
     catalogo = CatalogoEntrenamiento(operaciones)
     catalogo.inicializar()
-    gimnasio = Gimnasio(operaciones)
+    gimnasio = Gimnasio(operaciones, reloj_simulacion.ahora)
     socios = ServicioSociosCuotas(RepositorioSociosCuotas())
+
+    def registrar_pagina(ruta, titulo, contenido):
+        @ui.page(ruta, title=f"{titulo} | Gestor de gimnasio")
+        def pagina():
+            aplicar_diseno()
+            cabecera(ruta, reloj_simulacion, gimnasio)
+            with ui.column().classes("gym-marco gym-contenido"):
+                contenido()
 
     registrar_pagina("/", "Inicio", lambda: vista_inicio(gimnasio))
     registrar_pagina("/socios", "Socios y cuotas", lambda: mostrar_socios_cuotas(socios))
@@ -61,7 +64,7 @@ def main():
     @ui.page("/socios/{socio_id}", title="Ficha del socio | Gestor de gimnasio")
     def ficha(socio_id: int):
         aplicar_diseno()
-        cabecera("/socios")
+        cabecera("/socios", reloj_simulacion, gimnasio)
         with ui.column().classes("gym-marco gym-contenido"):
             vista_ficha(gimnasio, socios, archivos, socio_id)
 
