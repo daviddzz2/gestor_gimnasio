@@ -1,7 +1,10 @@
 import random
 from datetime import date, datetime, timedelta
+from math import exp
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from modelos.cuota import DIAS_VENCIMIENTO, calcular_cobertura_cuota
 from persistencia.operaciones import Operaciones
 
 
@@ -9,7 +12,6 @@ ZONA = ZoneInfo("Europe/Madrid")
 BAJA_OCUPACION = 40
 ALTA_OCUPACION = 85
 MINIMO_SESIONES = 3
-DIAS_VENCIMIENTO = 7
 DIAS_SIN_VISITAS = 30
 
 
@@ -61,6 +63,7 @@ class Gimnasio:
         self.repo = repositorio
         self._reloj = reloj or ahora
         self._ultimo_minuto_asistencia_automatica = None
+        self._ultima_hora_entrada_simulada = None
 
     def ahora(self):
         return self._reloj()
@@ -132,15 +135,16 @@ class Gimnasio:
                 raise ReglaGimnasio("Ya existe una actividad con ese nombre.")
             db.execute("INSERT INTO actividades(nombre) VALUES (?)", (nombre,))
 
-    def sesiones(self, desde, hasta):
+    def sesiones(self, desde, hasta, recientes_primero=False):
         inicio, fin = periodo(desde, hasta)
+        orden = "DESC" if recientes_primero else "ASC"
         return self.repo.consultar(
-            """SELECT s.*, a.nombre AS actividad, e.nombre AS entrenador,
+            f"""SELECT s.*, a.nombre AS actividad, e.nombre AS entrenador,
                       (SELECT COUNT(*) FROM reservas r
                        WHERE r.sesion_id=s.id AND r.estado='Confirmada') AS ocupadas
                FROM sesiones s JOIN actividades a ON a.id=s.actividad_id
                JOIN entrenadores e ON e.id=s.entrenador_id
-               WHERE s.inicio>=? AND s.inicio<? ORDER BY s.inicio, s.id""",
+               WHERE s.inicio>=? AND s.inicio<? ORDER BY s.inicio {orden}, s.id {orden}""",
             (inicio.isoformat(), (fin + timedelta(days=1)).isoformat()),
         )
 
@@ -354,21 +358,156 @@ class Gimnasio:
         return cerradas
 
     @staticmethod
+    def _fecha_entrada(valor):
+        momento = datetime.fromisoformat(valor)
+        return momento if momento.tzinfo else momento.replace(tzinfo=ZONA)
+
+    def aforo_actual(self, momento=None):
+        momento = momento or self.ahora()
+        if momento.tzinfo is None:
+            momento = momento.replace(tzinfo=ZONA)
+        desde = momento - timedelta(hours=4)
+        filas = self.repo.consultar(
+            """SELECT socio_id,fecha_hora,salida_estimada
+               FROM entradas_gimnasio
+               WHERE julianday(fecha_hora)>=julianday(?)""",
+            (desde.isoformat(),),
+        )
+        dentro = set()
+        for fila in filas:
+            entrada = self._fecha_entrada(fila["fecha_hora"])
+            salida = (
+                self._fecha_entrada(fila["salida_estimada"])
+                if fila["salida_estimada"]
+                else entrada + timedelta(hours=2)
+            )
+            if entrada <= momento < salida:
+                dentro.add(fila["socio_id"])
+        return len(dentro)
+
+    def entradas_por_dia(self, desde, hasta):
+        inicio, fin = periodo(desde, hasta)
+        return self.repo.consultar(
+            """SELECT substr(fecha_hora,1,10) AS dia,
+                      COUNT(DISTINCT socio_id) AS entradas
+               FROM entradas_gimnasio
+               WHERE substr(fecha_hora,1,10) BETWEEN ? AND ?
+               GROUP BY substr(fecha_hora,1,10)
+               ORDER BY dia""",
+            (inicio.isoformat(), fin.isoformat()),
+        )
+
+    @staticmethod
+    def _poisson(media, generador):
+        limite = exp(-media)
+        producto = 1.0
+        cantidad = 0
+        while producto > limite:
+            cantidad += 1
+            producto *= generador.random()
+        return cantidad - 1
+
+    def procesar_entradas_simuladas(self, generador=None):
+        momento = self.ahora()
+        anterior = self._ultima_hora_entrada_simulada
+        if anterior is None or momento <= anterior:
+            self._ultima_hora_entrada_simulada = momento
+            return 0
+
+        anterior = max(anterior, momento - timedelta(days=1))
+        generador = generador or random
+        socios = [
+            fila["id"] for fila in self.repo.consultar(
+                "SELECT id FROM socios WHERE activo=1"
+            )
+        ]
+        if not socios:
+            self._ultima_hora_entrada_simulada = momento
+            return 0
+
+        inicio_dia = (
+            self._fecha_entrada(anterior.isoformat())
+            .astimezone(ZONA)
+            .replace(hour=0, minute=0, second=0, microsecond=0)
+        )
+        filas = self.repo.consultar(
+            """SELECT socio_id,fecha_hora,salida_estimada
+               FROM entradas_gimnasio
+               WHERE julianday(fecha_hora)>=julianday(?)""",
+            (inicio_dia.isoformat(),),
+        )
+        horas = (momento - anterior).total_seconds() / 3600
+        cantidad = self._poisson(horas * len(socios) * 0.7 / 24, generador)
+        segundos = (momento - anterior).total_seconds()
+        llegadas = sorted(
+            anterior + timedelta(seconds=generador.random() * segundos)
+            for _ in range(cantidad)
+        )
+        socios_que_entraron_por_dia = {}
+        for fila in filas:
+            dia = self._fecha_entrada(fila["fecha_hora"]).astimezone(ZONA).date()
+            socios_que_entraron_por_dia.setdefault(dia, set()).add(fila["socio_id"])
+
+        nuevas = []
+        for llegada in llegadas:
+            dia = self._fecha_entrada(llegada.isoformat()).astimezone(ZONA).date()
+            socios_que_entraron = socios_que_entraron_por_dia.setdefault(dia, set())
+            ocupantes = set()
+            for fila in filas:
+                entrada = self._fecha_entrada(fila["fecha_hora"])
+                salida = (
+                    self._fecha_entrada(fila["salida_estimada"])
+                    if fila["salida_estimada"]
+                    else entrada + timedelta(hours=2)
+                )
+                if entrada <= llegada < salida:
+                    ocupantes.add(fila["socio_id"])
+            disponibles = [
+                socio_id for socio_id in socios
+                if socio_id not in socios_que_entraron and socio_id not in ocupantes
+            ]
+            if not disponibles:
+                continue
+            socio_id = generador.choice(disponibles)
+            socios_que_entraron.add(socio_id)
+            salida = llegada + timedelta(minutes=generador.randint(60, 210))
+            entrada_texto = llegada.isoformat(timespec="seconds")
+            salida_texto = salida.isoformat(timespec="seconds")
+            nuevas.append(
+                (
+                    socio_id, entrada_texto, uuid4().hex, salida_texto,
+                )
+            )
+            filas.append(
+                {
+                    "socio_id": socio_id,
+                    "fecha_hora": entrada_texto,
+                    "salida_estimada": salida_texto,
+                }
+            )
+
+        if nuevas:
+            with self.repo.escritura() as db:
+                db.executemany(
+                    """INSERT INTO entradas_gimnasio
+                       (socio_id,fecha_hora,solicitud_id,cuota_confirmada,
+                        salida_estimada,simulada)
+                       VALUES (?,?,?,1,?,1)""",
+                    nuevas,
+                )
+        self._ultima_hora_entrada_simulada = momento
+        return len(nuevas)
+
+    @staticmethod
     def _cobertura(filas, hoy):
         periodos = [
-            (date.fromisoformat(f["inicio_periodo"]), date.fromisoformat(f["fin_periodo"]))
-            for f in filas
+            (
+                date.fromisoformat(fila["inicio_periodo"]),
+                date.fromisoformat(fila["fin_periodo"]),
+            )
+            for fila in filas
         ]
-        fin = max((b for a, b in periodos if a <= hoy <= b), default=None)
-        if fin is None:
-            if any(b < hoy for _, b in periodos):
-                return "Cuota vencida", None
-            return ("Cuota aún no iniciada" if periodos else "Sin cuota registrada"), None
-        for inicio, final in periodos:
-            if inicio.toordinal() > fin.toordinal() + 1:
-                break
-            fin = max(fin, final)
-        return "Cuota vigente", fin
+        return calcular_cobertura_cuota(periodos, hoy)
 
     def estado_cuota(self, socio_id):
         filas = self.repo.consultar(
@@ -422,9 +561,10 @@ class Gimnasio:
         return self.repo.consultar(
             """SELECT e.id,e.fecha_hora,s.nombre,s.numero FROM entradas_gimnasio e
                JOIN socios s ON e.socio_id=s.id
-               WHERE e.fecha_hora>=? AND e.fecha_hora<? AND (? IS NULL OR e.socio_id=?)
+               WHERE substr(e.fecha_hora,1,10) BETWEEN ? AND ?
+                 AND (? IS NULL OR e.socio_id=?)
                ORDER BY e.fecha_hora DESC""",
-            (inicio.isoformat(), (fin + timedelta(days=1)).isoformat(), socio_id, socio_id),
+            (inicio.isoformat(), fin.isoformat(), socio_id, socio_id),
         )
 
     def visitas_por_horario(self, desde, hasta):

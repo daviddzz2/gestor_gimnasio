@@ -16,7 +16,7 @@ def _momento(hoy: date, desplazamiento: int, hora: int, minuto: int = 0) -> str:
     return datetime.combine(dia, time(hora, minuto)).isoformat(timespec="minutes")
 
 
-def cargar_datos_presentacion(db, hoy: date | None = None) -> None:
+def cargar_datos_presentacion(db, hoy: date | None = None) -> int:
     """Reemplaza socios y entrenadores con un conjunto demostrativo relacionado."""
     hoy = hoy or date.today()
 
@@ -49,15 +49,20 @@ def cargar_datos_presentacion(db, hoy: date | None = None) -> None:
 
         periodos_cuota = {
             "1001": ((-60, -31), (-30, 20)),
-            "1002": ((-30, -1),),
-            "1003": ((5, 35),),
+            "1002": ((-30, 29),),
+            "1003": ((-30, 4), (5, 35)),
+            "1004": ((-30, 29),),
             "1005": ((-10, 4),),
             "1006": ((-5, 25),),
             "1007": ((-60, -31), (-30, 30)),
             "1008": ((-15, 15),),
-            "1009": ((-60, -1),),
         }
-        for numero, periodos in periodos_cuota.items():
+        cuotas_insertadas = 0
+        for numero, _, _, activo in SOCIOS_EJEMPLO:
+            periodos = periodos_cuota.get(
+                numero,
+                ((-30, 29),) if activo else ((-60, -31), (-30, -1)),
+            )
             for inicio, fin in periodos:
                 db.execute(
                     """INSERT INTO cuotas(
@@ -71,6 +76,7 @@ def cargar_datos_presentacion(db, hoy: date | None = None) -> None:
                         _dia(hoy, fin),
                     ),
                 )
+                cuotas_insertadas += 1
 
         entrenadores = {}
         for entrenador in ENTRENADORES_EJEMPLO:
@@ -229,6 +235,40 @@ def cargar_datos_presentacion(db, hoy: date | None = None) -> None:
                 ),
             )
 
+    return cuotas_insertadas
+
+
+def asegurar_cuotas_iniciales(operaciones: Operaciones, hoy: date | None = None) -> int:
+    """Crea un historial de cuotas de demostración si todavía no existe ninguno."""
+    hoy = hoy or date.today()
+    with operaciones.escritura() as db:
+        if db.execute("SELECT 1 FROM cuotas LIMIT 1").fetchone():
+            return 0
+
+        socios = db.execute(
+            "SELECT id FROM socios WHERE activo=1 ORDER BY id"
+        ).fetchall()
+        cuotas_insertadas = 0
+        for indice, socio in enumerate(socios):
+            importe = 2990 if indice % 3 == 0 else 3990
+            for desplazamiento in (-60, -30, 0):
+                inicio = hoy + timedelta(days=desplazamiento)
+                fin = inicio + timedelta(days=29)
+                db.execute(
+                    """INSERT INTO cuotas(
+                           socio_id,importe_centimos,fecha_pago,inicio_periodo,fin_periodo
+                       ) VALUES (?,?,?,?,?)""",
+                    (
+                        socio["id"],
+                        importe,
+                        inicio.isoformat(),
+                        inicio.isoformat(),
+                        fin.isoformat(),
+                    ),
+                )
+                cuotas_insertadas += 1
+        return cuotas_insertadas
+
 
 def main() -> None:
     from servicios.bienestar import CatalogoEntrenamiento
@@ -239,8 +279,12 @@ def main() -> None:
     RepositorioArchivos(operaciones).inicializar()
     CatalogoEntrenamiento(operaciones).inicializar()
     with closing(conectar()) as db:
-        cargar_datos_presentacion(db)
-    print("Datos de presentación cargados: 10 socios, 5 entrenadores y sus actividades.")
+        cuotas = cargar_datos_presentacion(db)
+    print(
+        f"Datos de presentación cargados: {len(SOCIOS_EJEMPLO)} socios, "
+        f"{sum(socio[3] for socio in SOCIOS_EJEMPLO)} activos, "
+        f"{cuotas} cuotas y 5 entrenadores."
+    )
 
 
 if __name__ == "__main__":

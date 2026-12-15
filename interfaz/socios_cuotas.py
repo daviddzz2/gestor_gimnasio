@@ -16,6 +16,7 @@ COLUMNAS_SOCIOS = [
     {"name": "nombre", "label": "Nombre", "field": "nombre"},
     {"name": "contacto", "label": "Contacto", "field": "contacto"},
     {"name": "fecha_alta", "label": "Fecha de alta", "field": "fecha_alta"},
+    {"name": "fin_suscripcion", "label": "Fin de suscripción", "field": "fin_suscripcion"},
     {"name": "estado", "label": "Estado", "field": "estado"},
 ]
 
@@ -33,6 +34,10 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
                 "nombre": socio.nombre,
                 "contacto": socio.contacto,
                 "fecha_alta": socio.fecha_alta.strftime("%d/%m/%Y"),
+                "fin_suscripcion": (
+                    socio.fin_suscripcion.strftime("%d/%m/%Y")
+                    if socio.fin_suscripcion else "Sin cuota"
+                ),
                 "estado": "Activo" if socio.activo else "Inactivo",
             }
             for socio in socios_registrados
@@ -46,7 +51,7 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
     def actualizar_seccion_cuotas() -> None:
         seccion_cuotas.clear()
         with seccion_cuotas:
-            mostrar_cuotas(servicio)
+            mostrar_cuotas(servicio, actualizar_tabla)
 
     def guardar_socio() -> None:
         try:
@@ -179,7 +184,7 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
     actualizar_seccion_cuotas()
 
 
-def mostrar_cuotas(servicio: ServicioSociosCuotas) -> None:
+def mostrar_cuotas(servicio: ServicioSociosCuotas, actualizar_socios=None) -> None:
     """Muestra el formulario de pago y el historial del socio seleccionado."""
 
     def actualizar_historial() -> None:
@@ -231,6 +236,8 @@ def mostrar_cuotas(servicio: ServicioSociosCuotas) -> None:
 
         campo_importe.value = ""
         actualizar_historial()
+        if actualizar_socios:
+            actualizar_socios()
         ui.notify("Pago registrado.", type="positive")
 
     opciones_socios = {

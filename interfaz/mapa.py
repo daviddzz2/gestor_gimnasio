@@ -55,7 +55,10 @@ def vista_mapa(gimnasio):
                         f"{sesion['actividad']} · {sesion['inicio'][11:16]}–{sesion['fin'][11:16]}"
                     )
             if es_sala:
-                ui.link("Abrir agenda de clases", "/agenda")
+                ui.button(
+                    "Abrir agenda de clases",
+                    on_click=lambda: ui.navigate.to("/agenda"),
+                ).props("outline no-caps")
             ui.button("Cerrar", on_click=dialogo.close).props("flat")
         dialogo.open()
 

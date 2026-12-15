@@ -14,7 +14,10 @@ def vista_profesores(catalogo):
         filas = catalogo.profesores()
         if not filas:
             ui.label("Da de alta a un profesor desde Entrenadores.")
-            ui.link("Abrir Entrenadores", "/entrenadores")
+            ui.button(
+                "Abrir Entrenadores",
+                on_click=lambda: ui.navigate.to("/entrenadores"),
+            ).props("outline no-caps")
             return
 
         with ui.element("section").classes("gym-rejilla"):
@@ -68,7 +71,10 @@ def vista_personal(catalogo):
             )).props("outline")
         if not profesores:
             ui.label("Da de alta a un entrenador para añadir sus planes y horarios.")
-            ui.link("Abrir Entrenadores", "/entrenadores")
+            ui.button(
+                "Abrir Entrenadores",
+                on_click=lambda: ui.navigate.to("/entrenadores"),
+            ).props("outline no-caps")
             return
         with ui.element("section").classes("gym-rejilla"):
             for profesor in profesores:
@@ -126,13 +132,13 @@ def vista_personal(catalogo):
 
 def asistente_rutinas():
     subtitulo("Simulador de entrenamiento")
-    ui.label("Elige tu objetivo, experiencia y tiempo disponible para generar una tabla.")
+    ui.label("Elige tus preferencias para generar una semana completa de entrenamiento.")
     with ui.row().classes("w-full items-start"):
         objetivo = ui.select(list(RUTINAS), value=next(iter(RUTINAS)), label="Objetivo").classes("w-64")
         nivel = ui.select(
             ["Principiante", "Intermedio"], value="Principiante", label="Experiencia"
         ).classes("w-40")
-        dias = ui.select([2, 3, 4], value=3, label="Días por semana").classes("w-32")
+        dias = ui.select([2, 3, 4], value=3, label="Entrenamientos por semana").classes("w-48")
         minutos = ui.select([25, 30, 45, 60], value=45, label="Minutos por sesión").classes("w-36")
         lugar = ui.select(["Gimnasio", "Casa"], value="Gimnasio", label="Dónde entrenas").classes("w-36")
     resultado = ui.column().classes("w-full")
@@ -150,16 +156,27 @@ def asistente_rutinas():
             filas = generar_rutina(*configuracion)
             resultado.clear()
             with resultado:
-                subtitulo(configuracion[0])
-                ui.label(f"{configuracion[2]} días por semana · {configuracion[3]} min · {configuracion[4]}")
-                tabla(
-                    [("dia", "Sesión"), ("ejercicio", "Ejercicio"), ("propuesta", "Series y repeticiones")],
-                    filas,
+                subtitulo(f"Semana · {configuracion[0]}")
+                ui.label(
+                    f"{configuracion[2]} entrenamientos · {configuracion[1]} · "
+                    f"{configuracion[3]} min por sesión · {configuracion[4]}"
                 )
+                with ui.element("section").classes("gym-rejilla"):
+                    for dia in filas:
+                        with ui.card().classes("w-full"):
+                            subtitulo(dia["dia"])
+                            if dia["descanso"]:
+                                ui.label("Descanso y recuperación").classes("font-semibold text-orange-4")
+                                ui.label("Paseo suave o movilidad, si apetece.")
+                                continue
+                            for ejercicio in dia["ejercicios"]:
+                                with ui.row().classes("w-full items-center justify-between"):
+                                    ui.label(ejercicio["nombre"]).classes("font-semibold")
+                                    ui.label(ejercicio["dosis"]).classes("text-sm text-grey-4")
         finally:
             boton.enable()
 
-    boton = ui.button("Generar tabla", icon="auto_awesome", on_click=generar)
+    boton = ui.button("Generar semana", icon="auto_awesome", on_click=generar)
 
 
 def vista_nutricion():
@@ -172,7 +189,7 @@ def vista_nutricion():
                 for momento, plato in zip(("Desayuno", "Comida", "Cena"), platos):
                     ui.label(f"{momento} · {plato}")
 
-    subtitulo("Nueva dieta · propuesta de menú")
+    subtitulo("Nuevo menú semanal orientativo")
     with ui.row().classes("w-full items-start"):
         nombre = ui.input("Nombre (opcional)")
         peso = ui.number("Peso (kg, opcional)", min=1)
@@ -180,7 +197,10 @@ def vista_nutricion():
         objetivo = ui.select(list(MENUS), value=next(iter(MENUS)), label="Objetivo").classes("w-64")
         estilo = ui.select(["Omnívoro", "Vegetal"], value="Omnívoro", label="Preferencia").classes("w-40")
         comidas = ui.select([3, 4], value=3, label="Comidas al día").classes("w-36")
-    ui.label("Peso y altura se muestran en el resumen. No se usan para prescribir raciones ni calorías.").classes(
+    ui.label(
+        "Objetivo, preferencia y comidas al día adaptan la propuesta. Peso y altura "
+        "solo aparecen en el perfil; no se usan para prescribir raciones ni calorías."
+    ).classes(
         "text-sm text-grey-4"
     )
     resultado = ui.column().classes("w-full")
@@ -207,7 +227,7 @@ def vista_nutricion():
             filas = generar_menu(meta, preferencia, cantidad)
             resultado.clear()
             with resultado:
-                subtitulo(f"{meta} · {preferencia}")
+                subtitulo(f"Plan semanal · {meta} · {preferencia}")
                 if perfil:
                     ui.label(" · ".join(perfil))
                 columnas = [("dia", "Día"), ("desayuno", "Desayuno"), ("comida", "Comida")]

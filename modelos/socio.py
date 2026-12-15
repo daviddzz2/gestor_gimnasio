@@ -12,6 +12,7 @@ class Socio:
     fecha_alta: date
     activo: bool = True
     id: int | None = None
+    fin_suscripcion: date | None = None
 
     def dar_de_baja(self) -> None:
         """Marca al socio como inactivo para conservar su historial."""

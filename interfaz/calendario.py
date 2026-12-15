@@ -50,6 +50,8 @@ def color_clase(nombre):
 def vista_calendario(gimnasio):
     ui.add_head_html(ESTILOS)
     hoy_inicial = gimnasio.ahora().date()
+    celdas = {}
+    ultimo_dia = [hoy_inicial]
     ui.label("Agenda de clases").classes("gym-titulo")
     with ui.row().classes("items-center"):
         mes = ui.select(
@@ -67,6 +69,14 @@ def vista_calendario(gimnasio):
         ui.button("Nueva sesión", icon="add", on_click=lambda: formulario_sesion(
             gimnasio, calendario.refresh
         ))
+
+        def ir_al_mes_actual():
+            momento = gimnasio.ahora()
+            mes.set_value(momento.month)
+            anio.set_value(momento.year)
+            calendario.refresh()
+
+        ui.button("Mes actual", on_click=ir_al_mes_actual).props("outline")
 
     def abrir_dia(dia, clases):
         with ui.dialog() as dialogo, ui.card().classes("w-full max-w-xl"):
@@ -101,6 +111,7 @@ def vista_calendario(gimnasio):
 
     @ui.refreshable
     def calendario():
+        celdas.clear()
         if anio.value is None or not 1900 <= anio.value <= 9998 or int(anio.value) != anio.value:
             ui.label("Introduce un año válido.")
             return
@@ -139,9 +150,11 @@ def vista_calendario(gimnasio):
                                  "fin": f"{dia}T{int(hora[:2])+1:02d}:{hora[3:]}"}
                                 for nombre, hora in CLASES_DEMO[dia.weekday()]
                             ]
-                        with ui.element("button").props("type=button").classes(
+                        celda = ui.element("button").props("type=button").classes(
                             "gym-cal-dia flex flex-col" + (" hoy" if dia == hoy else "")
-                        ).on("click", lambda d=dia, c=clases: abrir_dia(d, c)):
+                        ).on("click", lambda d=dia, c=clases: abrir_dia(d, c))
+                        celdas[dia] = celda
+                        with celda:
                             ui.label(str(dia.day)).classes("font-bold")
                             for clase in clases[:2]:
                                 ui.label(
@@ -154,21 +167,18 @@ def vista_calendario(gimnasio):
 
     mes.on_value_change(lambda _: calendario.refresh())
     anio.on_value_change(lambda _: calendario.refresh())
-    momento_anterior = [None]
-    mes_anterior = [(hoy_inicial.year, hoy_inicial.month)]
 
-    def actualizar_si_cambia_el_minuto():
-        momento = gimnasio.ahora()
-        clave = momento.date(), momento.hour, momento.minute
-        mes_actual = momento.year, momento.month
-        if mes_actual != mes_anterior[0]:
-            if (anio.value, mes.value) == mes_anterior[0]:
-                anio.set_value(momento.year)
-                mes.set_value(momento.month)
-            mes_anterior[0] = mes_actual
-        if clave != momento_anterior[0]:
-            momento_anterior[0] = clave
-            calendario.refresh()
+    def actualizar_dia_actual():
+        dia_actual = gimnasio.ahora().date()
+        if dia_actual == ultimo_dia[0]:
+            return
+        anterior = celdas.get(ultimo_dia[0])
+        if anterior is not None:
+            anterior.classes(remove="hoy")
+        actual = celdas.get(dia_actual)
+        if actual is not None:
+            actual.classes(add="hoy")
+        ultimo_dia[0] = dia_actual
 
-    ui.timer(1.0, actualizar_si_cambia_el_minuto)
+    ui.timer(1.0, actualizar_dia_actual)
     calendario()

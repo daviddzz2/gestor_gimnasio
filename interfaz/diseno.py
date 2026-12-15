@@ -44,7 +44,6 @@ body.body--dark { background:#101113; color:#f7f7f8; }
                          border-radius:14px;color:#f7f7f8;}
 .gym-metrica-boton.q-btn:hover {border-color:#ff862b;}
 .gym-cabecera-controles {width:100%;justify-content:space-between;align-items:center;gap:12px}
-.gym-selector-vista {width:140px;max-width:100%}
 body[data-gym-vista=tablet] .gym-marco {max-width:768px}
 body[data-gym-vista=movil] .gym-marco {max-width:390px;padding-inline:12px}
 body[data-gym-vista=movil] .gym-rejilla {grid-template-columns:1fr}
@@ -52,6 +51,25 @@ body[data-gym-vista=movil] .gym-cal-grid {min-width:770px}
 body[data-gym-vista=movil] .gym-contenido .q-table__container {max-width:100%}
 body[data-gym-vista=ordenador] .gym-marco {max-width:1280px}
 .gym-contenido > *, .gym-zona {min-width:0}
+body:not(.body--dark) {background:#f7f8fa;color:#24272c}
+body:not(.body--dark) .gym-cabecera {background:#fff;border-color:#e1e3e7}
+body:not(.body--dark) .gym-nav a {color:#454b55}
+body:not(.body--dark) .gym-nav a:hover,body:not(.body--dark) .gym-nav a:focus-visible {
+  background:#f0f1f3;color:#202329
+}
+body:not(.body--dark) .gym-nav a.actual {background:#fff0e3;color:#d65c00}
+body:not(.body--dark) .gym-reloj-estado {color:#5c626d}
+body:not(.body--dark) .gym-portada {background:linear-gradient(112deg,#fff,#fff3e8);border-color:#f0c99f}
+body:not(.body--dark) .q-card,body:not(.body--dark) .q-table__container {
+  background:#fff;border-color:#e0e2e6;color:#24272c
+}
+body:not(.body--dark) .q-table th {background:#f0f2f5;color:#30343b}
+body:not(.body--dark) .gym-metrica-boton.q-btn {
+  background:#fff;border-color:#e0e2e6;color:#24272c
+}
+body:not(.body--dark) .gym-metrica-boton.q-btn .text-grey-4,
+body:not(.body--dark) .text-grey-4 {color:#626a76!important}
+body:not(.body--dark) .text-orange-4 {color:#d65c00!important}
 @media (max-width:560px) {
   .gym-cabecera-controles .gym-marca {font-size:14px}
   .gym-contenido .q-tab-panel {padding:10px}
@@ -62,23 +80,32 @@ body[data-gym-vista=ordenador] .gym-marco {max-width:1280px}
 
 
 def aplicar_diseno():
-    ui.dark_mode(True)
+    modo_oscuro = ui.dark_mode(True)
     ui.colors(primary="#ff862b")
     ui.add_head_html(ESTILOS)
+    return modo_oscuro
 
 
-def cabecera(ruta, reloj, gimnasio):
+def cabecera(ruta, reloj, gimnasio, modo_oscuro):
     with ui.element("header").classes("gym-cabecera"):
         with ui.column().classes("gym-marco"):
             with ui.row().classes("gym-cabecera-controles"):
                 with ui.row().classes("gym-marca"):
                     ui.icon("fitness_center", size="22px")
                     ui.label("Gestor de gimnasio")
-                selector = ui.select(
-                    {"auto": "Automático", "ordenador": "Ordenador",
-                     "tablet": "Tablet", "movil": "Móvil"},
-                    value="auto", label="Vista",
-                ).classes("gym-selector-vista")
+                boton_ajustes = ui.button("Ajustes", icon="settings").props("outline no-caps")
+            with ui.dialog() as dialogo, ui.card().classes("w-full max-w-sm"):
+                ui.label("Ajustes de interfaz").classes("text-xl font-bold")
+                vista = ui.select(
+                    {"ordenador": "Ordenador", "tablet": "Tablet", "movil": "Móvil"},
+                    value="ordenador",
+                    label="Vista",
+                ).classes("w-full")
+                tema = ui.select(
+                    {"oscuro": "Oscuro", "claro": "Claro"},
+                    value="oscuro",
+                    label="Modo",
+                ).classes("w-full")
 
                 def cambiar_vista(evento):
                     valor = json.dumps(evento.value)
@@ -87,18 +114,30 @@ def cabecera(ruta, reloj, gimnasio):
                         f"localStorage.setItem('gymVista', {valor});"
                     )
 
-                async def restaurar_vista():
-                    valor = await ui.run_javascript(
-                        "return localStorage.getItem('gymVista') || 'auto';"
+                def cambiar_tema(evento):
+                    modo_oscuro.value = evento.value == "oscuro"
+                    valor = json.dumps(evento.value)
+                    ui.run_javascript(f"localStorage.setItem('gymTema', {valor});")
+
+                async def restaurar_ajustes():
+                    preferencias = await ui.run_javascript(
+                        "return {vista: localStorage.getItem('gymVista'), "
+                        "tema: localStorage.getItem('gymTema')};"
                     )
-                    if valor in selector.options:
-                        selector.value = valor
+                    vista_guardada = preferencias.get("vista")
+                    tema_guardado = preferencias.get("tema")
+                    vista.value = vista_guardada if vista_guardada in vista.options else "ordenador"
+                    tema.value = tema_guardado if tema_guardado in tema.options else "oscuro"
+                    modo_oscuro.value = tema.value == "oscuro"
                     ui.run_javascript(
-                        f"document.body.dataset.gymVista={json.dumps(selector.value)};"
+                        f"document.body.dataset.gymVista={json.dumps(vista.value)};"
                     )
 
-                selector.on_value_change(cambiar_vista)
-                ui.context.client.on_connect(restaurar_vista)
+                vista.on_value_change(cambiar_vista)
+                tema.on_value_change(cambiar_tema)
+                boton_ajustes.on_click(dialogo.open)
+                ui.context.client.on_connect(restaurar_ajustes)
+                ui.button("Cerrar", on_click=dialogo.close).props("flat")
             with ui.row().classes("gym-reloj"):
                 estado = ui.label().classes("gym-reloj-estado")
                 velocidad = ui.select(
@@ -115,6 +154,8 @@ def cabecera(ruta, reloj, gimnasio):
                     prefijo = "Simulación" if reloj.activa else "Hora real"
                     if reloj.activa:
                         gimnasio.procesar_asistencias_automaticas()
+                        if reloj.en_marcha:
+                            gimnasio.procesar_entradas_simuladas()
                         prefijo += (
                             f" en marcha · {VELOCIDADES[reloj.velocidad]}/s"
                             if reloj.en_marcha else " pausada"

@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from datos.ejemplos_presentacion import ENTRENADORES_EJEMPLO
-from servicios.gimnasio import DIAS_VENCIMIENTO, ReglaGimnasio, ahora, requerido
+from servicios.gimnasio import DIAS_VENCIMIENTO, ZONA, ReglaGimnasio, requerido
 
 
 class CatalogoEntrenamiento:
@@ -93,7 +93,10 @@ class CatalogoEntrenamiento:
 
 
 def detalles_inicio(gimnasio):
-    hoy = ahora().date()
+    momento = gimnasio.ahora()
+    if momento.tzinfo is None:
+        momento = momento.replace(tzinfo=ZONA)
+    hoy = momento.date()
     activos = [s for s in gimnasio.socios() if s["activo"]]
     cuotas = gimnasio.repo.consultar(
         "SELECT socio_id,inicio_periodo,fin_periodo FROM cuotas ORDER BY inicio_periodo"
@@ -107,11 +110,21 @@ def detalles_inicio(gimnasio):
         if fin is not None and fin <= hoy + timedelta(days=DIAS_VENCIMIENTO):
             por_vencer.append({**socio, "vence": fin.strftime("%d/%m/%Y")})
     dia = hoy.isoformat()
-    entradas = gimnasio.entradas(dia, dia)
+    entradas = [
+        entrada for entrada in gimnasio.entradas(dia, dia)
+        if gimnasio._fecha_entrada(entrada["fecha_hora"]) <= momento
+    ]
     socios_por_numero = {s["numero"]: s["id"] for s in gimnasio.socios()}
+    socios_con_entrada = set()
+    entradas_unicas = []
     for entrada in entradas:
-        entrada["socio_id"] = socios_por_numero.get(entrada["numero"])
-    return activos, entradas, por_vencer, gimnasio.sesiones(dia, dia)
+        socio_id = socios_por_numero.get(entrada["numero"])
+        if socio_id in socios_con_entrada:
+            continue
+        socios_con_entrada.add(socio_id)
+        entrada["socio_id"] = socio_id
+        entradas_unicas.append(entrada)
+    return activos, entradas_unicas, por_vencer, gimnasio.sesiones(dia, dia)
 
 
 MENUS = {
@@ -168,20 +181,88 @@ VARIANTES = {
     ),
 }
 
+VARIANTES_SEMANALES = {
+    ("Equilibrado", "Omnívoro"): (
+        ("Avena con yogur y frutos rojos", "Quinoa con verduras asadas, garbanzos y huevo", "Salmón al horno con patata y judías verdes"),
+        ("Tostada integral con aguacate y tomate", "Lentejas estofadas con verduras y huevo", "Pollo al horno con boniato y ensalada"),
+        ("Yogur natural con granola y plátano", "Pasta integral con tomate, champiñones y pavo", "Merluza con arroz integral y brócoli"),
+        ("Tortilla francesa con pan integral y fruta", "Ensalada de alubias, atún y verduras", "Albóndigas de pavo con verduras y patata"),
+    ),
+    ("Ganar masa muscular", "Omnívoro"): (
+        ("Tortilla de huevo con avena y fruta", "Arroz integral con pollo y verduras", "Salmón con patata y ensalada"),
+        ("Yogur natural con avena, plátano y nueces", "Bocadillo integral de pavo y tomate", "Lentejas con huevo y verduras"),
+        ("Tostadas integrales con queso fresco y fruta", "Pasta con atún, tomate y guisantes", "Pollo al horno con arroz y brócoli"),
+        ("Avena con leche, plátano y crema de cacahuete", "Bowl de quinoa, huevo y pollo", "Merluza con boniato y verduras"),
+    ),
+    ("Mejorar hábitos y perder peso", "Omnívoro"): (
+        ("Avena con yogur natural y frutos rojos", "Ensalada de garbanzos, pepino y huevo", "Pollo a la plancha con verduras y patata"),
+        ("Tostada integral con tomate y queso fresco", "Lentejas con verduras y ensalada", "Pescado al horno con calabacín"),
+        ("Yogur natural con manzana y semillas", "Pavo con arroz integral y verduras", "Crema de verduras con tortilla"),
+        ("Huevo revuelto con tomate y pan integral", "Ensalada de alubias, atún y verduras", "Merluza con calabaza asada"),
+    ),
+    ("Equilibrado", "Vegetal"): (
+        ("Avena con bebida de soja y frutos rojos", "Quinoa con verduras y garbanzos", "Tofu al horno con patata y judías verdes"),
+        ("Tostada integral con hummus y tomate", "Lentejas estofadas con verduras", "Arroz integral con tofu y brócoli"),
+        ("Yogur de soja con granola y plátano", "Pasta integral con tomate y alubias", "Boniato asado con tempeh y ensalada"),
+        ("Porridge con bebida de avena y fruta", "Ensalada de garbanzos, quinoa y verduras", "Tofu con arroz integral y verduras salteadas"),
+    ),
+    ("Ganar masa muscular", "Vegetal"): (
+        ("Avena con bebida de soja, plátano y nueces", "Arroz integral con tofu y edamame", "Pasta con soja texturizada y tomate"),
+        ("Tostadas con hummus y fruta", "Quinoa con garbanzos y verduras", "Tofu con boniato y brócoli"),
+        ("Yogur de soja con avena y semillas", "Bowl de arroz, tempeh y verduras", "Lentejas con patata y seitán"),
+        ("Tortitas de avena con bebida de soja y fruta", "Pasta integral con tofu y guisantes", "Alubias con arroz y verduras"),
+    ),
+    ("Mejorar hábitos y perder peso", "Vegetal"): (
+        ("Avena con bebida de soja, manzana y canela", "Ensalada de lentejas, pepino y verduras", "Tofu al horno con calabacín y patata"),
+        ("Tostada integral con hummus y tomate", "Garbanzos con verduras y arroz integral", "Sopa de alubias y verduras"),
+        ("Yogur de soja con pera y avena", "Ensalada de quinoa, tofu y verduras", "Crema de verduras con tempeh"),
+        ("Porridge con fruta y semillas", "Lentejas con verduras y boniato", "Salteado de tofu con brócoli y arroz"),
+    ),
+}
+
+MERIENDAS = {
+    "Omnívoro": (
+        "Fruta y yogur natural",
+        "Pan integral con queso fresco",
+        "Plátano y un puñado de frutos secos",
+        "Yogur natural con fruta",
+        "Hummus con zanahoria",
+        "Requesón con fruta",
+        "Tostada integral con tomate",
+    ),
+    "Vegetal": (
+        "Fruta y yogur de soja natural",
+        "Pan integral con hummus",
+        "Plátano y un puñado de frutos secos",
+        "Yogur de soja con fruta",
+        "Hummus con zanahoria",
+        "Edamame",
+        "Tostada integral con aguacate",
+    ),
+}
+
+DIAS_SEMANA = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
+DISTRIBUCION_ENTRENAMIENTOS = {
+    2: (0, 3),
+    3: (0, 2, 4),
+    4: (0, 1, 3, 5),
+}
 
 
 def generar_menu(objetivo, estilo, comidas):
     """Combina un menú ilustrativo según objetivo, preferencia y número de comidas."""
     base = (MENUS_VEGETALES if estilo == "Vegetal" else MENUS)[objetivo]
-    complemento = (
-        "Fruta y yogur de soja natural" if estilo == "Vegetal" else "Fruta y yogur natural"
-    )
     resultado = []
-    for indice, platos in enumerate((base, *VARIANTES[objetivo, estilo]), 1):
-        fila = {"dia": f"Día {indice}"}
+    platos_semana = (
+        base,
+        *VARIANTES[objetivo, estilo],
+        *VARIANTES_SEMANALES[objetivo, estilo],
+    )
+    for indice, platos in enumerate(platos_semana):
+        fila = {"dia": DIAS_SEMANA[indice]}
         fila.update(zip(("desayuno", "comida", "cena"), platos))
         if comidas == 4:
-            fila["merienda"] = complemento
+            fila["merienda"] = MERIENDAS[estilo][indice]
         resultado.append(fila)
     return resultado
 
@@ -224,11 +305,18 @@ def generar_rutina(objetivo, nivel, dias, minutos, lugar):
     bloques = RUTINAS[objetivo]
     seleccion = 3 if minutos <= 30 else 4
     series = "2" if nivel == "Principiante" else "3"
-    filas = []
-    for indice in range(dias):
-        ejercicios = bloques[indice % len(bloques)]
-        if dias == 4 and objetivo in {"Glúteos", "Tren superior"} and indice == 3:
+    dias_entrenamiento = DISTRIBUCION_ENTRENAMIENTOS[dias]
+    semana = []
+    indice_sesion = 0
+    for indice_dia, dia in enumerate(DIAS_SEMANA):
+        if indice_dia not in dias_entrenamiento:
+            semana.append({"dia": dia, "descanso": True, "ejercicios": []})
+            continue
+
+        ejercicios = bloques[indice_sesion % len(bloques)]
+        if dias == 4 and objetivo in {"Glúteos", "Tren superior"} and indice_sesion == 3:
             ejercicios = RUTINAS["Ganar masa / fuerza"][2]
+        propuesta = []
         for ejercicio in ejercicios[:seleccion]:
             nombre = SIN_MAQUINAS.get(ejercicio, ejercicio) if lugar == "Casa" else ejercicio
             if nombre.startswith("Plancha"):
@@ -237,5 +325,7 @@ def generar_rutina(objetivo, nivel, dias, minutos, lugar):
                 dosis = "8–12 minutos"
             else:
                 dosis = f"{series} × 8–12 repeticiones"
-            filas.append({"dia": f"Día {indice + 1}", "ejercicio": nombre, "propuesta": dosis})
-    return filas
+            propuesta.append({"nombre": nombre, "dosis": dosis})
+        semana.append({"dia": dia, "descanso": False, "ejercicios": propuesta})
+        indice_sesion += 1
+    return semana

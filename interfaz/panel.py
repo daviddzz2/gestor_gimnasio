@@ -3,11 +3,11 @@ from uuid import uuid4
 
 from nicegui import ui
 
-from interfaz.inicio_detalles import indicadores_recepcion
+from interfaz.inicio_detalles import indicadores_recepcion, panel_aforo
 from interfaz.imagenes import subir_imagen, url_imagen
 
 from servicios.gimnasio import (
-    ConfirmarCuota, DIAS_SIN_VISITAS, DIAS_VENCIMIENTO, ReglaGimnasio, ahora,
+    ConfirmarCuota, DIAS_SIN_VISITAS, ReglaGimnasio, ahora,
 )
 
 
@@ -77,11 +77,8 @@ def vista_inicio(gimnasio):
         ui.label("Recepción").classes("gym-titulo")
         ui.label("Consulta la cuota del socio y registra su entrada.")
 
-    @ui.refreshable
-    def indicadores():
-        indicadores_recepcion(gimnasio)
-
-    indicadores()
+    actualizar_indicadores = indicadores_recepcion(gimnasio)
+    refrescar_aforo = panel_aforo(gimnasio, actualizar_indicadores)
 
     with ui.card().classes("w-full max-w-xl"):
         subtitulo("Registrar entrada")
@@ -129,13 +126,17 @@ def vista_inicio(gimnasio):
                 ui.notify(str(error), type="negative")
                 return
 
-            indicadores.refresh()
+            actualizar_indicadores()
+            refrescar_aforo(forzar_grafico=True)
             ui.notify("Entrada registrada." if guardada else "Entrada ya registrada.")
 
         with detalle:
             ui.label(f"{ficha['nombre']} · {'Activo' if ficha['activo'] else 'Inactivo'}")
             ui.label(f"{estado} hasta el {hasta:%d/%m/%Y}." if hasta else estado)
-            ui.link("Ver ficha", f"/socios/{socio_id}")
+            ui.button(
+                "Ver ficha",
+                on_click=lambda: ui.navigate.to(f"/socios/{socio_id}"),
+            ).props("outline no-caps")
             boton = ui.button("Registrar entrada", icon="login", on_click=lambda: registrar())
             if not ficha["activo"]:
                 boton.disable()
@@ -335,20 +336,49 @@ def vista_agenda(gimnasio, solo_asistencia=False):
             ui.button("Nueva sesión", icon="add", on_click=lambda: formulario_sesion(
                 gimnasio, agenda.refresh
             ))
+    orden_sesiones = None
+    estados_sesiones = {}
     with ui.row().classes("items-center"):
         desde = fecha("Desde", hoy - timedelta(days=6) if solo_asistencia else hoy)
         hasta = fecha("Hasta", hoy if solo_asistencia else hoy + timedelta(days=6))
+        if solo_asistencia:
+            orden_sesiones = ui.select(
+                {"recientes": "Más recientes primero", "antiguas": "Más antiguas primero"},
+                value="recientes",
+                label="Orden",
+            ).classes("min-w-52")
+            orden_sesiones.on_value_change(lambda _: agenda.refresh())
+
+        def ir_a_hoy():
+            hoy_simulado = gimnasio.ahora().date()
+            desde.set_value(
+                (hoy_simulado - timedelta(days=6) if solo_asistencia else hoy_simulado).isoformat()
+            )
+            hasta.set_value(
+                hoy_simulado.isoformat()
+                if solo_asistencia else (hoy_simulado + timedelta(days=6)).isoformat()
+            )
+            agenda.refresh()
+
+        ui.button("Hoy simulado", on_click=ir_a_hoy).props("outline")
 
         def aplicar_fechas():
-            seguir_hoy[0] = False
             agenda.refresh()
 
         ui.button("Aplicar fechas", on_click=aplicar_fechas).props("outline")
 
     @ui.refreshable
     def agenda():
+        estados_sesiones.clear()
         try:
-            sesiones = gimnasio.sesiones(desde.value, hasta.value)
+            sesiones = gimnasio.sesiones(
+                desde.value,
+                hasta.value,
+                recientes_primero=(
+                    orden_sesiones is not None
+                    and orden_sesiones.value == "recientes"
+                ),
+            )
         except ReglaGimnasio as error:
             ui.label(str(error))
             return
@@ -367,7 +397,9 @@ def vista_agenda(gimnasio, solo_asistencia=False):
                     f"{sesion['entrenador']} · {sesion['sala']} · "
                     f"{sesion['ocupadas']}/{sesion['aforo']} plazas ocupadas"
                 )
-                ui.label(gimnasio.estado_sesion(sesion)).classes("text-grey-4")
+                estados_sesiones[sesion["id"]] = ui.label(
+                    gimnasio.estado_sesion(sesion)
+                ).classes("text-grey-4")
                 with ui.row():
                     if not solo_asistencia:
                         ui.button("Editar sesión", on_click=lambda s=sesion: formulario_sesion(
@@ -379,25 +411,26 @@ def vista_agenda(gimnasio, solo_asistencia=False):
                             gimnasio, s, agenda.refresh, solo_asistencia
                         ),
                     )
-    momento_anterior = [None]
-    fecha_anterior = [hoy]
-    seguir_hoy = [True]
+    def actualizar_estados():
+        if not estados_sesiones:
+            return
+        try:
+            sesiones = gimnasio.sesiones(
+                desde.value,
+                hasta.value,
+                recientes_primero=(
+                    orden_sesiones is not None
+                    and orden_sesiones.value == "recientes"
+                ),
+            )
+        except ReglaGimnasio:
+            return
+        for sesion in sesiones:
+            etiqueta = estados_sesiones.get(sesion["id"])
+            if etiqueta is not None:
+                etiqueta.set_text(gimnasio.estado_sesion(sesion))
 
-    def actualizar_si_cambia_el_minuto():
-        momento = gimnasio.ahora()
-        clave = momento.date(), momento.hour, momento.minute
-        if momento.date() != fecha_anterior[0]:
-            fecha_anterior[0] = momento.date()
-            if seguir_hoy[0]:
-                inicio = momento.date() - timedelta(days=6) if solo_asistencia else momento.date()
-                fin = momento.date() if solo_asistencia else momento.date() + timedelta(days=6)
-                desde.set_value(inicio.isoformat())
-                hasta.set_value(fin.isoformat())
-        if clave != momento_anterior[0]:
-            momento_anterior[0] = clave
-            agenda.refresh()
-
-    ui.timer(1.0, actualizar_si_cambia_el_minuto)
+    ui.timer(1.0, actualizar_estados)
     agenda()
 
 
@@ -406,7 +439,10 @@ def vista_ficha(gimnasio, servicio_socios, archivos, socio_id):
     if socio is None:
         ui.label("No se ha encontrado la ficha del socio.")
         return
-    ui.link("Volver a Socios y cuotas", "/socios")
+    ui.button(
+        "Volver a Socios y cuotas",
+        on_click=lambda: ui.navigate.to("/socios"),
+    ).props("outline no-caps")
     @ui.refreshable
     def perfil():
         with ui.row().classes("items-center gap-5"):
@@ -432,6 +468,10 @@ def vista_ficha(gimnasio, servicio_socios, archivos, socio_id):
         f"N.º {socio.numero} · {'Activo' if socio.activo else 'Inactivo'} · "
         f"{socio.contacto} · Alta {socio.fecha_alta:%d/%m/%Y}"
     )
+    ui.label(
+        f"Suscripción hasta el {socio.fin_suscripcion:%d/%m/%Y}"
+        if socio.fin_suscripcion else "Sin suscripción registrada."
+    )
     estado, _ = gimnasio.estado_cuota(socio_id)
     ui.label(estado)
     subtitulo("Cuotas")
@@ -454,7 +494,7 @@ def vista_ficha(gimnasio, servicio_socios, archivos, socio_id):
         gimnasio.proximas_reservas(socio_id),
     )
     subtitulo("Entradas al gimnasio")
-    hoy = ahora().date()
+    hoy = gimnasio.ahora().date()
     with ui.row().classes("items-center"):
         desde = fecha("Desde", hoy - timedelta(days=30))
         hasta = fecha("Hasta", hoy)
@@ -472,14 +512,14 @@ def vista_ficha(gimnasio, servicio_socios, archivos, socio_id):
     visitas()
 
 
-def vista_avisos(servicio_socios):
+def vista_avisos(servicio_socios, gimnasio):
     ui.label("Avisos de cuota").classes("gym-titulo")
 
     @ui.refreshable
     def avisos():
         tabla(
             [("numero", "N.º de socio"), ("nombre", "Socio"), ("motivo", "Aviso")],
-            servicio_socios.listar_avisos_cuotas(),
+            servicio_socios.listar_avisos_cuotas(gimnasio.ahora().date()),
             "No hay cuotas que requieran atención.",
         )
 
@@ -602,7 +642,10 @@ def vista_informes(gimnasio):
             ultima = socio["ultima_visita"] or f"Nunca ha venido · Alta {socio['fecha_alta']}"
             with ui.row().classes("items-center"):
                 ui.label(f"{socio['numero']} · {socio['nombre']} · {ultima}")
-                ui.link("Ver ficha", f"/socios/{socio['id']}")
+                ui.button(
+                    "Ver ficha",
+                    on_click=lambda id=socio["id"]: ui.navigate.to(f"/socios/{id}"),
+                ).props("outline no-caps")
 
     informe()
     listado_mejoras()

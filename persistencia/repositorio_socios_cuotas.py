@@ -41,9 +41,11 @@ class RepositorioSociosCuotas:
         with closing(conectar(self._ruta)) as conexion:
             filas = conexion.execute(
                 """
-                SELECT id, numero, nombre, contacto, fecha_alta, activo
-                FROM socios
-                ORDER BY nombre COLLATE NOCASE, numero
+                SELECT s.id, s.numero, s.nombre, s.contacto, s.fecha_alta, s.activo,
+                       (SELECT MAX(c.fin_periodo) FROM cuotas c WHERE c.socio_id=s.id)
+                           AS fin_suscripcion
+                FROM socios s
+                ORDER BY s.nombre COLLATE NOCASE, s.numero
                 """
             ).fetchall()
 
@@ -55,6 +57,10 @@ class RepositorioSociosCuotas:
                 contacto=fila["contacto"],
                 fecha_alta=date.fromisoformat(fila["fecha_alta"]),
                 activo=bool(fila["activo"]),
+                fin_suscripcion=(
+                    date.fromisoformat(fila["fin_suscripcion"])
+                    if fila["fin_suscripcion"] else None
+                ),
             )
             for fila in filas
         ]

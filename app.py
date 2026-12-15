@@ -12,6 +12,7 @@ from interfaz.panel import (
 from interfaz.socios_cuotas import mostrar_socios_cuotas
 from persistencia.archivos import RepositorioArchivos
 from persistencia.base_datos import inicializar_base_datos
+from persistencia.datos_presentacion import asegurar_cuotas_iniciales
 from persistencia.operaciones import Operaciones
 from persistencia.repositorio_socios_cuotas import RepositorioSociosCuotas
 from servicios.bienestar import CatalogoEntrenamiento
@@ -28,6 +29,7 @@ def main():
     inicializar_base_datos()
     operaciones = Operaciones()
     operaciones.inicializar()
+    asegurar_cuotas_iniciales(operaciones)
     archivos = RepositorioArchivos(operaciones)
     archivos.inicializar()
     proveedores = ServicioProveedores(archivos)
@@ -39,8 +41,8 @@ def main():
     def registrar_pagina(ruta, titulo, contenido):
         @ui.page(ruta, title=f"{titulo} | Gestor de gimnasio")
         def pagina():
-            aplicar_diseno()
-            cabecera(ruta, reloj_simulacion, gimnasio)
+            modo_oscuro = aplicar_diseno()
+            cabecera(ruta, reloj_simulacion, gimnasio, modo_oscuro)
             with ui.column().classes("gym-marco gym-contenido"):
                 contenido()
 
@@ -50,7 +52,7 @@ def main():
     registrar_pagina("/rutinas", "Rutinas", lambda: vista_rutinas(gimnasio))
     registrar_pagina("/agenda", "Agenda", lambda: vista_calendario(gimnasio))
     registrar_pagina("/asistencia", "Asistencia", lambda: vista_agenda(gimnasio, solo_asistencia=True))
-    registrar_pagina("/avisos", "Avisos", lambda: vista_avisos(socios))
+    registrar_pagina("/avisos", "Avisos", lambda: vista_avisos(socios, gimnasio))
     registrar_pagina("/informes", "Informes", lambda: vista_informes(gimnasio))
     registrar_pagina("/equipamiento", "Equipamiento", lambda: vista_equipamiento(gimnasio))
 
@@ -63,8 +65,8 @@ def main():
 
     @ui.page("/socios/{socio_id}", title="Ficha del socio | Gestor de gimnasio")
     def ficha(socio_id: int):
-        aplicar_diseno()
-        cabecera("/socios", reloj_simulacion, gimnasio)
+        modo_oscuro = aplicar_diseno()
+        cabecera("/socios", reloj_simulacion, gimnasio, modo_oscuro)
         with ui.column().classes("gym-marco gym-contenido"):
             vista_ficha(gimnasio, socios, archivos, socio_id)
 

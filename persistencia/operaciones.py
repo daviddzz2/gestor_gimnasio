@@ -60,7 +60,9 @@ class Operaciones:
                 CREATE TABLE IF NOT EXISTS entradas_gimnasio (
                     id INTEGER PRIMARY KEY, socio_id INTEGER NOT NULL REFERENCES socios(id),
                     fecha_hora TEXT NOT NULL, solicitud_id TEXT NOT NULL UNIQUE,
-                    cuota_confirmada INTEGER NOT NULL CHECK(cuota_confirmada IN (0,1))
+                    cuota_confirmada INTEGER NOT NULL CHECK(cuota_confirmada IN (0,1)),
+                    salida_estimada TEXT,
+                    simulada INTEGER NOT NULL DEFAULT 0 CHECK(simulada IN (0,1))
                 );
                 CREATE TABLE IF NOT EXISTS mejoras (
                     id INTEGER PRIMARY KEY,
@@ -80,3 +82,15 @@ class Operaciones:
                 CREATE INDEX IF NOT EXISTS sesiones_inicio ON sesiones(inicio);
                 COMMIT;
             """)
+        with closing(conectar()) as db, db:
+            columnas = {
+                fila["name"] for fila in db.execute("PRAGMA table_info(entradas_gimnasio)")
+            }
+            if "salida_estimada" not in columnas:
+                db.execute("ALTER TABLE entradas_gimnasio ADD COLUMN salida_estimada TEXT")
+            if "simulada" not in columnas:
+                db.execute(
+                    """ALTER TABLE entradas_gimnasio
+                       ADD COLUMN simulada INTEGER NOT NULL DEFAULT 0
+                       CHECK(simulada IN (0,1))"""
+                )

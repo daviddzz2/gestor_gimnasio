@@ -40,10 +40,11 @@ def vista_proveedores(servicio):
                 if fila["correo"]:
                     destino = quote(fila["correo"], safe="@")
                     asunto = quote(fila["asunto"])
-                    ui.link(
+                    borrador = f"mailto:{destino}?subject={asunto}&body={quote(cuerpo)}"
+                    ui.button(
                         "Abrir borrador de correo",
-                        f"mailto:{destino}?subject={asunto}&body={quote(cuerpo)}",
-                    ).classes("text-orange-4")
+                        on_click=lambda url=borrador: ui.navigate.to(url),
+                    ).props("outline no-caps")
                     if fila["imagen"]:
                         ui.label("Adjunta la foto manualmente si decides enviar el correo.")
 

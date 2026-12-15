@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 ZONA = ZoneInfo("Europe/Madrid")
 VELOCIDADES = {
+    5 * 60: "5 minutos",
     15 * 60: "15 minutos",
     30 * 60: "30 minutos",
     60 * 60: "1 hora",

@@ -1,9 +1,9 @@
 import re
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from excepciones import DatosCuotaInvalidos, DatosSocioInvalidos
-from modelos.cuota import Cuota
+from modelos.cuota import DIAS_VENCIMIENTO, Cuota, calcular_cobertura_cuota
 from modelos.socio import Socio
 from persistencia.repositorio_socios_cuotas import RepositorioSociosCuotas
 
@@ -89,17 +89,26 @@ class ServicioSociosCuotas:
         self, fecha: date | None = None
     ) -> list[dict[str, str]]:
         dia = fecha if fecha is not None else date.today()
-        socios = self._repositorio.listar_socios_activos_sin_cuota_vigente(dia)
-
         avisos = []
-        for numero, nombre, tiene_cuota_pasada, tiene_cuota_futura in socios:
-            if tiene_cuota_pasada:
-                motivo = "Cuota vencida"
-            elif tiene_cuota_futura:
-                motivo = "Cuota aún no iniciada"
+        limite = dia + timedelta(days=DIAS_VENCIMIENTO)
+        for socio in self._repositorio.listar_socios():
+            if not socio.activo or socio.id is None:
+                continue
+            cuotas = self._repositorio.listar_cuotas_de_socio(socio.id)
+            periodos = [
+                (cuota.inicio_periodo, cuota.fin_periodo) for cuota in cuotas
+            ]
+            estado, fin = calcular_cobertura_cuota(periodos, dia)
+            if fin is None:
+                motivo = estado
+            elif fin <= limite:
+                motivo = f"Cuota próxima a vencer · {fin:%d/%m/%Y}"
             else:
-                motivo = "Sin cuota registrada"
-
-            avisos.append({"numero": numero, "nombre": nombre, "motivo": motivo})
+                continue
+            avisos.append({
+                "numero": socio.numero,
+                "nombre": socio.nombre,
+                "motivo": motivo,
+            })
 
         return avisos
