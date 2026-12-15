@@ -1,17 +1,10 @@
-import sqlite3
-from datetime import date, timedelta
 from urllib.parse import quote
 
-from nicegui import run, ui
+from nicegui import ui
 
 from interfaz.imagenes import subir_imagen, url_imagen
 from interfaz.panel import confirmar, subtitulo
 from servicios.gimnasio import ReglaGimnasio
-from servicios.exportacion import (
-    generar_csv_historico,
-    preparar_historico_aforo,
-    simular_prevision_aforo,
-)
 from servicios.proveedores import TIPOS_SOLICITUD
 
 
@@ -177,117 +170,3 @@ def vista_equipamiento(servicio, gimnasio):
         for tipo, icono in zip(TIPOS_SOLICITUD, ICONOS):
             ui.button(tipo, icon=icono, on_click=lambda t=tipo: abrir(t)).classes("min-h-16")
     historial()
-
-    hoy = gimnasio.ahora().date()
-    with ui.card().classes("w-full"):
-        subtitulo("Exportar histórico a CSV")
-        tipo_exportacion = ui.select(
-            {"aforo": "Aforo diario", "asistencias": "Asistencia a clases"},
-            value="aforo",
-            label="Histórico",
-        ).classes("w-full max-w-sm")
-        with ui.row().classes("w-full items-center"):
-            desde = ui.input(
-                "Desde", value=(hoy - timedelta(days=29)).isoformat()
-            ).props("type=date")
-            hasta = ui.input("Hasta", value=hoy.isoformat()).props("type=date")
-        estado_exportacion = ui.label().classes("gym-text-muted")
-
-        async def exportar_csv():
-            boton_exportar.disable()
-            estado_exportacion.set_text("Preparando CSV en segundo plano...")
-            try:
-                contenido = await run.io_bound(
-                    generar_csv_historico,
-                    gimnasio,
-                    tipo_exportacion.value,
-                    desde.value,
-                    hasta.value,
-                )
-            except (sqlite3.Error, ValueError) as error:
-                ui.notify(f"No se pudo generar el CSV: {error}", type="negative")
-            else:
-                nombre = (
-                    f"historico_{tipo_exportacion.value}_"
-                    f"{desde.value}_{hasta.value}.csv"
-                )
-                ui.download(contenido, nombre, media_type="text/csv")
-                ui.notify("CSV preparado para descargar.", type="positive")
-            finally:
-                boton_exportar.enable()
-                estado_exportacion.set_text("")
-
-        boton_exportar = ui.button(
-            "Exportar CSV", icon="download", on_click=exportar_csv
-        )
-
-    with ui.card().classes("w-full"):
-        subtitulo("Previsión de aforo")
-        ui.label(
-            "Estimación de entradas diarias para los próximos 7 días, basada "
-            "en los últimos 90 días completos y 10.000 escenarios. P10 y P90 "
-            "indican el rango de resultados simulados."
-        ).classes("gym-text-muted")
-        filas_prevision = [None]
-        estado_prevision = ui.label().classes("gym-text-muted")
-
-        @ui.refreshable
-        def mostrar_prevision():
-            if filas_prevision[0] is None:
-                ui.label("Calcula la previsión para ver los resultados.")
-                return
-            filas = [
-                {
-                    **fila,
-                    "dia": date.fromisoformat(fila["dia"]).strftime("%d/%m/%Y"),
-                }
-                for fila in filas_prevision[0]
-            ]
-            ui.table(
-                columns=[
-                    {"name": "dia", "label": "Fecha", "field": "dia", "align": "left"},
-                    {"name": "media", "label": "Media", "field": "media", "align": "right"},
-                    {"name": "p10", "label": "P10", "field": "p10", "align": "right"},
-                    {"name": "p90", "label": "P90", "field": "p90", "align": "right"},
-                ],
-                rows=filas,
-                row_key="dia",
-            ).classes("w-full")
-
-        async def calcular_prevision():
-            boton_prevision.disable()
-            estado_prevision.set_text("Calculando en un proceso separado...")
-            filas_prevision[0] = None
-            mostrar_prevision.refresh()
-            fecha_hoy = gimnasio.ahora().date()
-            hasta_historico = fecha_hoy - timedelta(days=1)
-            desde_historico = hasta_historico - timedelta(days=89)
-            try:
-                historico = await run.io_bound(
-                    preparar_historico_aforo,
-                    gimnasio,
-                    desde_historico.isoformat(),
-                    hasta_historico.isoformat(),
-                )
-                previsiones = await run.cpu_bound(
-                    simular_prevision_aforo,
-                    historico,
-                    fecha_hoy.isoformat(),
-                )
-            except (sqlite3.Error, RuntimeError, ValueError) as error:
-                ui.notify(
-                    f"No se pudo calcular la previsión: {error}",
-                    type="negative",
-                )
-            else:
-                filas_prevision[0] = previsiones
-                mostrar_prevision.refresh()
-                ui.notify("Previsión calculada.", type="positive")
-            finally:
-                boton_prevision.enable()
-                estado_prevision.set_text("")
-
-        boton_prevision = ui.button(
-            "Calcular previsión", icon="show_chart", on_click=calcular_prevision
-        )
-        mostrar_prevision()

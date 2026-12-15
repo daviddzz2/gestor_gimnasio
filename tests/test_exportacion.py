@@ -1,9 +1,13 @@
 import csv
 import io
 import sqlite3
+from datetime import date, datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 from servicios.exportacion import (
+    guardar_exportaciones_diarias,
     generar_csv_historico,
     preparar_historico_aforo,
     simular_prevision_aforo,
@@ -18,6 +22,19 @@ class GimnasioPrueba:
             {"dia": "2026-06-03", "entradas": 7},
         ]
         return [fila for fila in filas if desde <= fila["dia"] <= hasta]
+
+    def ahora(self):
+        return datetime(2026, 6, 4)
+
+    def asistencias_clases(self, desde, hasta):
+        fila = {
+            "fecha_hora": "2026-06-02T18:00",
+            "actividad": "Spinning",
+            "numero_socio": "S001",
+            "socio": "Socio Ejemplo",
+            "asistencia": "Asistió",
+        }
+        return [fila] if desde <= fila["fecha_hora"][:10] <= hasta else []
 
 
 class RepositorioClasesPrueba:
@@ -148,6 +165,26 @@ class ExportacionTests(unittest.TestCase):
             "Socio Ejemplo",
             "Asistió",
         ])
+
+    def test_exportaciones_diarias_escribe_aforo_y_asistencias(self):
+        with TemporaryDirectory() as directorio:
+            archivos = guardar_exportaciones_diarias(
+                GimnasioPrueba(), directorio, date(2026, 6, 4)
+            )
+
+            self.assertEqual(
+                {archivo.name for archivo in archivos},
+                {
+                    "historico_aforo_2026-06-04.csv",
+                    "historico_asistencias_2026-06-04.csv",
+                },
+            )
+            aforo = Path(directorio, "historico_aforo_2026-06-04.csv")
+            contenido = list(csv.reader(
+                io.StringIO(aforo.read_bytes().decode("utf-8-sig"))
+            ))
+            self.assertEqual(contenido[1], ["2026-03-06", "0"])
+            self.assertEqual(contenido[-1], ["2026-06-03", "7"])
 
 
 if __name__ == "__main__":

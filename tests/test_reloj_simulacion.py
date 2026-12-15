@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 import random
 import sqlite3
 from contextlib import contextmanager
+from unittest.mock import patch
 
 from servicios.gimnasio import Gimnasio
 from servicios.reloj_simulacion import RelojSimulacion, VELOCIDADES, ZONA
@@ -269,6 +270,27 @@ class RelojSimulacionTests(unittest.TestCase):
         self.assertEqual(
             gimnasio.procesar_entradas_simuladas(random.Random(8)), 0
         )
+
+    def test_prevision_interna_modifica_el_ritmo_de_entradas_simuladas(self):
+        repositorio = RepositorioEntradasMemoria()
+        momento = [datetime(2026, 12, 15, 9, 0, tzinfo=ZONA)]
+        gimnasio = Gimnasio(repositorio, lambda: momento[0])
+        gimnasio.establecer_prevision_aforo([
+            {"dia": "2026-12-15", "media": 30},
+        ])
+        self.assertEqual(gimnasio.procesar_entradas_simuladas(), 0)
+        momento[0] += timedelta(hours=1)
+        medias = []
+
+        def observar_media(media, generador):
+            medias.append(media)
+            generador.random()
+            return 0
+
+        with patch.object(Gimnasio, "_poisson", staticmethod(observar_media)):
+            gimnasio.procesar_entradas_simuladas(random.Random(7))
+
+        self.assertEqual(medias, [2.0])
 
     def test_entrada_diaria_excluye_las_fechas_adyacentes(self):
         repositorio = RepositorioEntradasMemoria()

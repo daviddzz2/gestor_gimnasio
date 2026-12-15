@@ -64,6 +64,7 @@ class Gimnasio:
         self._reloj = reloj or ahora
         self._ultimo_minuto_asistencia_automatica = None
         self._ultima_hora_entrada_simulada = None
+        self._prevision_aforo = {}
 
     def ahora(self):
         return self._reloj()
@@ -397,6 +398,16 @@ class Gimnasio:
             (inicio.isoformat(), fin.isoformat()),
         )
 
+    def establecer_prevision_aforo(self, previsiones):
+        resultado = {}
+        for fila in previsiones:
+            dia = date.fromisoformat(fila["dia"])
+            media = float(fila["media"])
+            if media < 0:
+                raise ValueError("La previsión de aforo no puede ser negativa.")
+            resultado[dia] = media
+        self._prevision_aforo = resultado
+
     @staticmethod
     def _poisson(media, generador):
         limite = exp(-media)
@@ -436,17 +447,34 @@ class Gimnasio:
                WHERE julianday(fecha_hora)>=julianday(?)""",
             (inicio_dia.isoformat(),),
         )
-        horas = (momento - anterior).total_seconds() / 3600
-        cantidad = self._poisson(horas * len(socios) * 0.7 / 24, generador)
         segundos = (momento - anterior).total_seconds()
-        llegadas = sorted(
-            anterior + timedelta(seconds=generador.random() * segundos)
-            for _ in range(cantidad)
-        )
         socios_que_entraron_por_dia = {}
         for fila in filas:
             dia = self._fecha_entrada(fila["fecha_hora"]).astimezone(ZONA).date()
             socios_que_entraron_por_dia.setdefault(dia, set()).add(fila["socio_id"])
+
+        prevision = self._prevision_aforo.get(momento.date())
+        if prevision is not None and anterior.date() == momento.date():
+            restantes = max(
+                prevision - len(socios_que_entraron_por_dia.get(momento.date(), set())),
+                0,
+            )
+            fin_dia = (anterior + timedelta(days=1)).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+            segundos_restantes = max(
+                (fin_dia - anterior).total_seconds(),
+                segundos,
+            )
+            media = restantes * segundos / segundos_restantes
+        else:
+            horas = segundos / 3600
+            media = horas * len(socios) * 0.7 / 24
+        cantidad = self._poisson(media, generador)
+        llegadas = sorted(
+            anterior + timedelta(seconds=generador.random() * segundos)
+            for _ in range(cantidad)
+        )
 
         nuevas = []
         for llegada in llegadas:

@@ -2,6 +2,7 @@ import csv
 import random
 from datetime import date, timedelta
 from io import StringIO
+from pathlib import Path
 
 
 _COLUMNAS_CSV = {
@@ -53,6 +54,25 @@ def generar_csv_historico(gimnasio, tipo, desde, hasta):
         for fila in filas
     )
     return contenido.getvalue().encode("utf-8-sig")
+
+
+def guardar_exportaciones_diarias(gimnasio, directorio, fecha_archivo):
+    hasta = gimnasio.ahora().date() - timedelta(days=1)
+    desde = hasta - timedelta(days=89)
+    directorio = Path(directorio)
+    directorio.mkdir(parents=True, exist_ok=True)
+
+    archivos = []
+    for tipo in _COLUMNAS_CSV:
+        contenido = generar_csv_historico(
+            gimnasio, tipo, desde.isoformat(), hasta.isoformat()
+        )
+        destino = directorio / f"historico_{tipo}_{fecha_archivo.isoformat()}.csv"
+        temporal = destino.with_suffix(destino.suffix + ".tmp")
+        temporal.write_bytes(contenido)
+        temporal.replace(destino)
+        archivos.append(destino)
+    return archivos
 
 
 def simular_prevision_aforo(

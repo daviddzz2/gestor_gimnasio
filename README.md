@@ -20,3 +20,8 @@ el menú se adapta al objetivo, preferencia alimentaria y número de comidas, y
 la rutina distribuye los entrenamientos y descansos según la frecuencia.
 Los ajustes de la esquina superior derecha permiten guardar la vista y el tema
 preferidos en el navegador.
+
+La aplicación guarda diariamente en `datos/exportaciones` los históricos de
+aforo y asistencia de los últimos 90 días. La previsión Monte Carlo se ejecuta
+en segundo plano y ajusta las entradas de la simulación sin mostrarse en la
+interfaz.
