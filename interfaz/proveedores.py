@@ -3,6 +3,7 @@ from urllib.parse import quote
 from nicegui import ui
 
 from interfaz.imagenes import subir_imagen, url_imagen
+from interfaz.panel import confirmar
 from servicios.gimnasio import ReglaGimnasio
 from servicios.proveedores import TIPOS_SOLICITUD
 
@@ -47,6 +48,24 @@ def vista_proveedores(servicio):
                     ).props("outline no-caps")
                     if fila["imagen"]:
                         ui.label("Adjunta la foto manualmente si decides enviar el correo.")
+                ui.button(
+                    "Eliminar solicitud",
+                    icon="delete",
+                    color="negative",
+                    on_click=lambda solicitud_id=fila["id"]: confirmar(
+                        "¿Eliminar esta solicitud de proveedor?",
+                        lambda: eliminar(solicitud_id),
+                    ),
+                ).props("outline no-caps")
+
+    def eliminar(solicitud_id):
+        try:
+            servicio.eliminar(solicitud_id)
+        except ReglaGimnasio as error:
+            ui.notify(str(error), type="negative")
+            return
+        historial.refresh()
+        ui.notify("Solicitud eliminada.", type="positive")
 
     def abrir(tipo):
         imagen_adjunta = None

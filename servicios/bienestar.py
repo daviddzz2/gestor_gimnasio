@@ -1,7 +1,14 @@
+import json
 from datetime import timedelta
 
 from datos.ejemplos_presentacion import ENTRENADORES_EJEMPLO
-from servicios.gimnasio import DIAS_VENCIMIENTO, ZONA, ReglaGimnasio, requerido
+from servicios.gimnasio import (
+    DIAS_VENCIMIENTO,
+    ZONA,
+    ReglaGimnasio,
+    instante,
+    requerido,
+)
 
 
 class CatalogoEntrenamiento:
@@ -90,6 +97,45 @@ class CatalogoEntrenamiento:
                 "INSERT INTO planes_personales(entrenador_id,nombre,horario,descripcion) VALUES (?,?,?,?)",
                 (identificador, *datos),
             )
+
+
+class CatalogoNutricion:
+    def __init__(self, repositorio):
+        self.repo = repositorio
+
+    def guardar_menu(self, socio_id, objetivo, preferencia, comidas, menu):
+        objetivo = requerido(objetivo, "Objetivo")
+        preferencia = requerido(preferencia, "Preferencia")
+        if comidas not in (3, 4):
+            raise ReglaGimnasio("Selecciona tres o cuatro comidas al día.")
+        if len(menu) != 7:
+            raise ReglaGimnasio("El plan de nutrición debe incluir los siete días.")
+
+        contenido = json.dumps(menu, ensure_ascii=False)
+        with self.repo.escritura() as db:
+            if not db.execute(
+                "SELECT 1 FROM socios WHERE id=?", (socio_id,)
+            ).fetchone():
+                raise ReglaGimnasio("Selecciona un socio registrado.")
+            plan_id = db.execute(
+                """INSERT INTO dietas_semanales(
+                       socio_id,objetivo,preferencia,comidas,contenido,creado
+                   ) VALUES (?,?,?,?,?,?)""",
+                (socio_id, objetivo, preferencia, comidas, contenido, instante()),
+            ).lastrowid
+        return plan_id
+
+    def menus_socio(self, socio_id):
+        planes = self.repo.consultar(
+            """SELECT id,objetivo,preferencia,comidas,contenido,creado
+               FROM dietas_semanales
+               WHERE socio_id=?
+               ORDER BY creado DESC,id DESC""",
+            (socio_id,),
+        )
+        for plan in planes:
+            plan["menu"] = json.loads(plan.pop("contenido"))
+        return planes
 
 
 def detalles_inicio(gimnasio):

@@ -27,6 +27,7 @@ def cargar_datos_presentacion(db, hoy: date | None = None) -> int:
             "solicitudes_espera",
             "reservas",
             "sesiones",
+            "dietas_semanales",
             "rutinas",
             "planes_personales",
             "perfiles_profesores",

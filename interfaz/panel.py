@@ -7,20 +7,33 @@ from interfaz.inicio_detalles import indicadores_recepcion, panel_aforo
 from interfaz.imagenes import subir_imagen, url_imagen
 
 from servicios.gimnasio import (
-    ConfirmarCuota, DIAS_SIN_VISITAS, ReglaGimnasio, ahora,
+    ConfirmarCuota, ReglaGimnasio,
 )
 
 
 def tabla(campos, filas, vacio="No hay registros para mostrar."):
     if not filas:
-        ui.label(vacio).classes("text-grey-4")
+        ui.label(vacio).classes("gym-text-muted")
         return
     filas = [{**fila, "clave_fila": i} for i, fila in enumerate(filas)]
     columnas = [
         {"name": clave, "field": clave, "label": etiqueta, "align": "left"}
         for clave, etiqueta in campos
     ]
-    ui.table(columns=columnas, rows=filas, row_key="clave_fila", pagination=10).classes("w-full")
+    with ui.element("div").classes("gym-tabla-escritorio w-full"):
+        ui.table(
+            columns=columnas, rows=filas, row_key="clave_fila", pagination=10
+        ).classes("w-full")
+    with ui.element("section").classes("gym-tabla-movil gym-rejilla"):
+        for fila in filas:
+            with ui.card().classes("gym-fila-tabla w-full"):
+                for clave, etiqueta in campos:
+                    valor = fila.get(clave)
+                    if valor is None or valor == "":
+                        continue
+                    with ui.element("div").classes("gym-campo-tabla"):
+                        ui.label(etiqueta).classes("text-sm gym-text-muted")
+                        ui.label(str(valor)).classes("gym-campo-tabla-valor")
 
 
 def ejecutar(operacion, refrescar=None, mensaje="Cambios guardados."):
@@ -295,31 +308,14 @@ def gestionar_sesion(gimnasio, sesion, actualizar_agenda, solo_asistencia=False)
                         texto += f" · {asistencia[reserva['asistencia']]}"
                     ui.label(texto)
                     reserva_id = reserva["id"]
-                    if solo_asistencia and reserva["estado"] == "Confirmada":
-                        with ui.row():
-                            ui.button("Asistió", on_click=lambda rid=reserva_id: ejecutar(
-                                lambda: gimnasio.marcar_asistencia(rid, True), refrescar
-                            )).props("outline")
-                            ui.button("No asistió", on_click=lambda rid=reserva_id: ejecutar(
-                                lambda: gimnasio.marcar_asistencia(rid, False), refrescar
-                            )).props("flat")
-                    elif not solo_asistencia and reserva["estado"] != "Cancelada":
+                    if not solo_asistencia and reserva["estado"] != "Cancelada":
                         ui.button("Cancelar reserva", on_click=lambda rid=reserva_id: confirmar(
                             "¿Cancelar la reserva seleccionada?",
                             lambda: ejecutar(lambda: gimnasio.cancelar(rid), refrescar),
                         )).props("flat")
 
         registros()
-        with ui.row():
-            if solo_asistencia:
-                ui.button("Cerrar asistencia", on_click=lambda: confirmar(
-                    "¿Cerrar la asistencia de esta sesión?",
-                    lambda: ejecutar(
-                        lambda: gimnasio.cerrar_asistencia(sesion_id),
-                        lambda: (dialogo.close(), actualizar_agenda()),
-                    ),
-                ))
-            ui.button("Volver", on_click=dialogo.close).props("flat")
+        ui.button("Volver", on_click=dialogo.close).props("flat")
     dialogo.open()
 
 
@@ -399,7 +395,7 @@ def vista_agenda(gimnasio, solo_asistencia=False):
                 )
                 estados_sesiones[sesion["id"]] = ui.label(
                     gimnasio.estado_sesion(sesion)
-                ).classes("text-grey-4")
+                ).classes("gym-text-muted")
                 with ui.row():
                     if not solo_asistencia:
                         ui.button("Editar sesión", on_click=lambda s=sesion: formulario_sesion(
@@ -434,7 +430,7 @@ def vista_agenda(gimnasio, solo_asistencia=False):
     agenda()
 
 
-def vista_ficha(gimnasio, servicio_socios, archivos, socio_id):
+def vista_ficha(gimnasio, servicio_socios, archivos, socio_id, catalogo_nutricion):
     socio = next((s for s in servicio_socios.listar_socios() if s.id == socio_id), None)
     if socio is None:
         ui.label("No se ha encontrado la ficha del socio.")
@@ -483,6 +479,26 @@ def vista_ficha(gimnasio, servicio_socios, archivos, socio_id):
             for c in servicio_socios.listar_cuotas_de_socio(socio_id)
         ],
     )
+    subtitulo("Planes de nutrición")
+    planes_nutricion = catalogo_nutricion.menus_socio(socio_id)
+    if not planes_nutricion:
+        ui.label("Todavía no hay planes de nutrición asociados a este socio.")
+    for plan in planes_nutricion:
+        with ui.expansion(
+            f"{plan['objetivo']} · {plan['preferencia']} · "
+            f"{plan['creado'][:16].replace('T', ' ')}",
+            icon="restaurant_menu",
+        ).classes("w-full"):
+            ui.label(f"{plan['comidas']} comidas al día")
+            campos = [
+                ("dia", "Día"),
+                ("desayuno", "Desayuno"),
+                ("comida", "Comida"),
+            ]
+            if plan["comidas"] == 4:
+                campos.append(("merienda", "Merienda"))
+            campos.append(("cena", "Cena"))
+            tabla(campos, plan["menu"])
     subtitulo("Entrenadores y rutinas asignadas")
     tabla(
         [("entrenador", "Entrenador responsable"), ("objetivo", "Objetivo"), ("ejercicios", "Ejercicios")],
@@ -525,130 +541,6 @@ def vista_avisos(servicio_socios, gimnasio):
 
     ui.button("Actualizar", icon="refresh", on_click=avisos.refresh)
     avisos()
-
-
-def crear_mejora(gimnasio, actividad, refrescar):
-    with ui.dialog() as dialogo, ui.card().classes("w-full max-w-lg"):
-        subtitulo(f"Mejora · {actividad['actividad']}")
-        descripcion = ui.textarea("Descripción").classes("w-full")
-        responsable = ui.input("Responsable")
-        fecha_prevista = fecha("Fecha prevista", ahora().date())
-
-        def cerrar():
-            dialogo.close()
-            refrescar()
-
-        ui.button("Guardar mejora", on_click=lambda: ejecutar(
-            lambda: gimnasio.crear_mejora(
-                actividad["id"], descripcion.value, responsable.value, fecha_prevista.value
-            ),
-            cerrar,
-        ))
-        ui.button("Cancelar", on_click=dialogo.close).props("flat")
-    dialogo.open()
-
-
-def vista_informes(gimnasio):
-    ui.label("Informes y mejoras").classes("gym-titulo")
-    hoy = ahora().date()
-    with ui.row().classes("items-center"):
-        desde = fecha("Desde", hoy - timedelta(days=29))
-        hasta = fecha("Hasta", hoy)
-        ui.button("Aplicar fechas", on_click=lambda: informe.refresh())
-
-    @ui.refreshable
-    def listado_mejoras():
-        subtitulo("Seguimiento de mejoras")
-        mejoras = gimnasio.mejoras()
-        if not mejoras:
-            ui.label("Crea una mejora desde un aviso de ocupación.")
-        for mejora in mejoras:
-            with ui.card().classes("w-full"):
-                ui.label(f"{mejora['actividad']} · {mejora['estado']}").classes("font-bold")
-                ui.label(mejora["descripcion"])
-                ui.label(f"{mejora['responsable']} · {mejora['fecha']}")
-                if mejora["estado"] == "Pendiente":
-                    ui.button("Iniciar con el periodo seleccionado arriba", on_click=lambda m=mejora: confirmar(
-                        "¿Guardar este intervalo como referencia de la mejora?",
-                        lambda: ejecutar(
-                            lambda: gimnasio.iniciar_mejora(m["id"], desde.value, hasta.value),
-                            listado_mejoras.refresh,
-                        ),
-                    ))
-                else:
-                    ui.label(
-                        f"Referencia {mejora['referencia_desde']} a {mejora['referencia_hasta']} · "
-                        f"{mejora['ocupacion_base']:.1f} % · {mejora['sesiones_base']} sesiones"
-                    )
-
-                    def comparar(m=mejora):
-                        try:
-                            resultado = gimnasio.comparar_mejora(m, desde.value, hasta.value)
-                        except ReglaGimnasio as error:
-                            ui.notify(str(error), type="negative")
-                            return
-                        with ui.dialog() as comparativa, ui.card():
-                            subtitulo("Comparación de ocupación")
-                            tabla(
-                                [("periodo", "Periodo"), ("ocupacion", "Ocupación"), ("sesiones", "Sesiones")],
-                                [
-                                    {"periodo": f"{m['referencia_desde']} a {m['referencia_hasta']}",
-                                     "ocupacion": f"{m['ocupacion_base']:.1f} %", "sesiones": m["sesiones_base"]},
-                                    {"periodo": f"{desde.value} a {hasta.value}",
-                                     "ocupacion": f"{resultado['porcentaje']:.1f} %", "sesiones": resultado["sesiones"]},
-                                ],
-                            )
-                            ui.button("Cerrar", on_click=comparativa.close)
-                        comparativa.open()
-
-                    ui.button("Comparar con el periodo seleccionado arriba", on_click=comparar)
-                    if mejora["estado"] == "En marcha":
-                        ui.button("Completar mejora", on_click=lambda m=mejora: confirmar(
-                            "¿Marcar esta mejora como completada?",
-                            lambda: ejecutar(lambda: gimnasio.completar_mejora(m["id"]), listado_mejoras.refresh),
-                        )).props("outline")
-
-    @ui.refreshable
-    def informe():
-        try:
-            filas = gimnasio.informe(desde.value, hasta.value)
-            visitas = gimnasio.visitas_por_horario(desde.value, hasta.value)
-        except ReglaGimnasio as error:
-            ui.label(str(error))
-            return
-        subtitulo("Ocupación de actividades")
-        for fila in filas:
-            valor = fila["porcentaje"]
-            fila["ocupacion"] = f"{valor:.1f} %" if valor is not None else "—"
-        tabla(
-            [("actividad", "Actividad"), ("sesiones", "Sesiones evaluadas"),
-             ("plazas", "Plazas"), ("asistentes", "Asistentes"),
-             ("espera", "Solicitudes en espera"), ("ocupacion", "Ocupación"),
-             ("aviso", "Estado")], filas,
-        )
-        for fila in filas:
-            if fila["aviso"] in {"Baja ocupación", "Alta ocupación"}:
-                ui.button(
-                    f"Crear mejora · {fila['actividad']}",
-                    on_click=lambda f=fila: crear_mejora(gimnasio, f, listado_mejoras.refresh),
-                )
-        subtitulo("Visitas por día y hora")
-        tabla([("dia", "Día"), ("hora", "Hora"), ("visitas", "Visitas")], visitas)
-        subtitulo(f"Socios activos con {DIAS_SIN_VISITAS} días o más sin visitas")
-        sin_visitas = gimnasio.sin_visitas()
-        if not sin_visitas:
-            ui.label("No hay socios que cumplan este criterio.")
-        for socio in sin_visitas:
-            ultima = socio["ultima_visita"] or f"Nunca ha venido · Alta {socio['fecha_alta']}"
-            with ui.row().classes("items-center"):
-                ui.label(f"{socio['numero']} · {socio['nombre']} · {ultima}")
-                ui.button(
-                    "Ver ficha",
-                    on_click=lambda id=socio["id"]: ui.navigate.to(f"/socios/{id}"),
-                ).props("outline no-caps")
-
-    informe()
-    listado_mejoras()
 
 
 def vista_equipamiento(gimnasio):

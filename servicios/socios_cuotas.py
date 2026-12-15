@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -6,6 +7,26 @@ from excepciones import DatosCuotaInvalidos, DatosSocioInvalidos
 from modelos.cuota import DIAS_VENCIMIENTO, Cuota, calcular_cobertura_cuota
 from modelos.socio import Socio
 from persistencia.repositorio_socios_cuotas import RepositorioSociosCuotas
+
+
+_ORDEN_ALFABETICO = {
+    letra: indice
+    for indice, letra in enumerate("abcdefghijklmnñopqrstuvwxyz")
+}
+
+
+def _clave_alfabetica(texto: str) -> tuple[int, ...]:
+    caracteres = []
+    for caracter in unicodedata.normalize("NFD", texto.casefold()):
+        if unicodedata.combining(caracter):
+            if caracter == "\u0303" and caracteres and caracteres[-1] == "n":
+                caracteres[-1] = "ñ"
+            continue
+        caracteres.append(caracter)
+    return tuple(
+        _ORDEN_ALFABETICO.get(caracter, 100 + ord(caracter))
+        for caracter in caracteres
+    )
 
 
 class ServicioSociosCuotas:
@@ -26,7 +47,13 @@ class ServicioSociosCuotas:
         return self._repositorio.guardar_socio(socio)
 
     def listar_socios(self) -> list[Socio]:
-        return self._repositorio.listar_socios()
+        return sorted(
+            self._repositorio.listar_socios(),
+            key=lambda socio: (
+                _clave_alfabetica(socio.nombre),
+                socio.numero.casefold(),
+            ),
+        )
 
     def editar_socio(self, socio_id: int, nombre: str, contacto: str) -> None:
         nombre, contacto = self._validar_nombre_y_contacto(nombre, contacto)

@@ -39,7 +39,7 @@ def vista_mapa(gimnasio):
         ui.label("Libre")
         ui.icon("circle", color="negative", size="14px")
         ui.label("Ocupado")
-        estado_actualizacion = ui.label().classes("text-grey-4")
+        estado_actualizacion = ui.label().classes("gym-text-muted")
 
     elegidos = {}
     salas_activas = {}

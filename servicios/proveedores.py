@@ -56,3 +56,7 @@ class ServicioProveedores:
             (tipo, proveedor, correo, asunto, descripcion, unidades, imagen, fecha),
             incidencia,
         )
+
+    def eliminar(self, solicitud_id):
+        if not self.repositorio.eliminar_solicitud(solicitud_id):
+            raise ReglaGimnasio("La solicitud ya no existe.")

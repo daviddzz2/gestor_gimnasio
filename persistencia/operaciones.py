@@ -29,6 +29,17 @@ class Operaciones:
                     entrenador_id INTEGER NOT NULL REFERENCES entrenadores(id),
                     objetivo TEXT NOT NULL, ejercicios TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS dietas_semanales (
+                    id INTEGER PRIMARY KEY,
+                    socio_id INTEGER NOT NULL REFERENCES socios(id),
+                    objetivo TEXT NOT NULL,
+                    preferencia TEXT NOT NULL,
+                    comidas INTEGER NOT NULL CHECK(comidas IN (3,4)),
+                    contenido TEXT NOT NULL,
+                    creado TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS dietas_socio_fecha
+                    ON dietas_semanales(socio_id, creado DESC);
                 CREATE TABLE IF NOT EXISTS actividades (
                     id INTEGER PRIMARY KEY, nombre TEXT NOT NULL UNIQUE
                 );

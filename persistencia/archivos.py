@@ -57,3 +57,10 @@ class RepositorioArchivos:
                    ) VALUES (?,?,?,?,?,?,?,?,?)""",
                 (*datos, incidencia_id),
             )
+
+    def eliminar_solicitud(self, solicitud_id):
+        with self.operaciones.escritura() as db:
+            cursor = db.execute(
+                   "DELETE FROM solicitudes_proveedor WHERE id=?", (solicitud_id,)
+            )
+        return cursor.rowcount > 0

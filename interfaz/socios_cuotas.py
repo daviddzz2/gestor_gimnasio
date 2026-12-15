@@ -23,11 +23,12 @@ COLUMNAS_SOCIOS = [
 
 def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
     socios_registrados = []
+    tarjetas_socios = None
 
     def filtrar_tabla() -> None:
         busqueda = (campo_busqueda.value or "").strip().casefold()
         tabla.selected = []
-        tabla.rows = [
+        filas = [
             {
                 "id": socio.id,
                 "numero": socio.numero,
@@ -43,6 +44,37 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
             for socio in socios_registrados
             if busqueda in socio.nombre.casefold() or busqueda in socio.numero.casefold()
         ]
+        tabla.rows = filas
+        tarjetas_socios.clear()
+        with tarjetas_socios:
+            if not filas:
+                ui.label("No se encontraron socios.").classes("gym-text-muted")
+            for fila in filas:
+                with ui.card().classes("gym-card-socio w-full"):
+                    with ui.row().classes("w-full items-center justify-between"):
+                        ui.label(f"{fila['numero']} · {fila['nombre']}").classes(
+                            "font-semibold"
+                        )
+                        ui.label(fila["estado"]).classes("text-sm gym-text-muted")
+                    for etiqueta, clave in (
+                        ("Contacto", "contacto"),
+                        ("Fecha de alta", "fecha_alta"),
+                        ("Fin de suscripción", "fin_suscripcion"),
+                    ):
+                        with ui.element("div").classes("gym-campo-tabla"):
+                            ui.label(etiqueta).classes("text-sm gym-text-muted")
+                            ui.label(fila[clave] or "—").classes("gym-campo-tabla-valor")
+                    with ui.row().classes("gym-card-actions w-full"):
+                        ui.button(
+                            "Ficha", on_click=lambda f=fila: abrir_ficha(f)
+                        ).props("outline no-caps")
+                        ui.button(
+                            "Editar socio", on_click=lambda f=fila: abrir_edicion(f)
+                        ).props("outline no-caps")
+                        ui.button(
+                            "Dar de baja", on_click=lambda f=fila: abrir_baja(f),
+                            color="negative",
+                        ).props("outline no-caps")
 
     def actualizar_tabla() -> None:
         socios_registrados[:] = servicio.listar_socios()
@@ -71,12 +103,12 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
         actualizar_seccion_cuotas()
         ui.notify(f"Socio {socio.numero} dado de alta.", type="positive")
 
-    def abrir_edicion() -> None:
-        if not tabla.selected:
+    def abrir_edicion(fila=None) -> None:
+        if fila is None and not tabla.selected:
             ui.notify("Selecciona un socio en la tabla.", type="negative")
             return
 
-        fila = tabla.selected[0]
+        fila = fila or tabla.selected[0]
 
         def guardar_cambios() -> None:
             try:
@@ -109,12 +141,12 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
 
         dialogo.open()
 
-    def abrir_baja() -> None:
-        if not tabla.selected:
+    def abrir_baja(fila=None) -> None:
+        if fila is None and not tabla.selected:
             ui.notify("Selecciona un socio en la tabla.", type="negative")
             return
 
-        fila = tabla.selected[0]
+        fila = fila or tabla.selected[0]
         if fila["estado"] == "Inactivo":
             ui.notify("Este socio ya está de baja.")
             return
@@ -162,13 +194,14 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
         selection="single",
         pagination=10,
         title="Socios registrados",
-    ).classes("w-full")
+    ).classes("w-full gym-tabla-escritorio")
+    tarjetas_socios = ui.column().classes("gym-tabla-movil w-full")
 
-    def abrir_ficha() -> None:
-        if not tabla.selected:
+    def abrir_ficha(fila=None) -> None:
+        if fila is None and not tabla.selected:
             ui.notify("Selecciona un socio en la tabla.", type="negative")
             return
-        socio_id = tabla.selected[0]["id"]
+        socio_id = fila["id"] if fila is not None else tabla.selected[0]["id"]
         ui.navigate.to(f"/socios/{socio_id}")
 
     with tabla.add_slot("top-right"):
@@ -187,10 +220,13 @@ def mostrar_socios_cuotas(servicio: ServicioSociosCuotas) -> None:
 def mostrar_cuotas(servicio: ServicioSociosCuotas, actualizar_socios=None) -> None:
     """Muestra el formulario de pago y el historial del socio seleccionado."""
 
+    tarjetas_cuotas = None
+
     def actualizar_historial() -> None:
         socio_id = selector_socio.value
         if socio_id is None:
             tabla_cuotas.rows = []
+            tarjetas_cuotas.clear()
             return
 
         filas = []
@@ -207,6 +243,21 @@ def mostrar_cuotas(servicio: ServicioSociosCuotas, actualizar_socios=None) -> No
             )
 
         tabla_cuotas.rows = filas
+        tarjetas_cuotas.clear()
+        with tarjetas_cuotas:
+            if not filas:
+                ui.label("Todavía no hay pagos registrados.").classes("gym-text-muted")
+            for fila in filas:
+                with ui.card().classes("gym-fila-tabla w-full"):
+                    for etiqueta, clave in (
+                        ("Importe", "importe"),
+                        ("Fecha de pago", "fecha_pago"),
+                        ("Desde", "inicio"),
+                        ("Hasta", "fin"),
+                    ):
+                        with ui.element("div").classes("gym-campo-tabla"):
+                            ui.label(etiqueta).classes("text-sm gym-text-muted")
+                            ui.label(fila[clave]).classes("gym-campo-tabla-valor")
 
     def guardar_pago() -> None:
         socio_id = selector_socio.value
@@ -261,6 +312,10 @@ def mostrar_cuotas(servicio: ServicioSociosCuotas, actualizar_socios=None) -> No
         campo_fin = ui.input("Fin del periodo").props(
             "type=date stack-label"
         ).classes("w-full")
+        ui.label(
+            "El periodo puede empezar antes o después del pago; solo se exige "
+            "que «Hasta» sea igual o posterior a «Desde»."
+        ).classes("text-sm gym-text-muted")
         ui.button("Registrar pago", on_click=guardar_pago)
 
     tabla_cuotas = ui.table(
@@ -274,6 +329,7 @@ def mostrar_cuotas(servicio: ServicioSociosCuotas, actualizar_socios=None) -> No
         row_key="id",
         pagination=10,
         title="Historial de pagos",
-    ).classes("w-full")
+    ).classes("w-full gym-tabla-escritorio")
+    tarjetas_cuotas = ui.column().classes("gym-tabla-movil w-full")
 
     selector_socio.on_value_change(lambda _: actualizar_historial())

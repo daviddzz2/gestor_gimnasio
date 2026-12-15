@@ -4,6 +4,7 @@ from nicegui import ui
 
 from interfaz.panel import ejecutar, selector, subtitulo, tabla
 from servicios.bienestar import MENUS, RUTINAS, generar_menu, generar_rutina
+from servicios.gimnasio import ReglaGimnasio
 
 
 def vista_profesores(catalogo):
@@ -23,7 +24,7 @@ def vista_profesores(catalogo):
         with ui.element("section").classes("gym-rejilla"):
             for profesor in filas:
                 with ui.card().classes("w-full"):
-                    ui.icon("person", size="30px").classes("text-orange-4")
+                    ui.icon("person", size="30px").classes("gym-text-accent")
                     subtitulo(profesor["nombre"])
                     ui.label(profesor["especialidad"])
                     ui.label("Activo" if profesor["activo"] else "Inactivo")
@@ -166,20 +167,20 @@ def asistente_rutinas():
                         with ui.card().classes("w-full"):
                             subtitulo(dia["dia"])
                             if dia["descanso"]:
-                                ui.label("Descanso y recuperación").classes("font-semibold text-orange-4")
+                                ui.label("Descanso y recuperación").classes("font-semibold gym-text-accent")
                                 ui.label("Paseo suave o movilidad, si apetece.")
                                 continue
                             for ejercicio in dia["ejercicios"]:
                                 with ui.row().classes("w-full items-center justify-between"):
                                     ui.label(ejercicio["nombre"]).classes("font-semibold")
-                                    ui.label(ejercicio["dosis"]).classes("text-sm text-grey-4")
+                                    ui.label(ejercicio["dosis"]).classes("text-sm gym-text-muted")
         finally:
             boton.enable()
 
     boton = ui.button("Generar semana", icon="auto_awesome", on_click=generar)
 
 
-def vista_nutricion():
+def vista_nutricion(servicio_socios, catalogo_nutricion):
     ui.label("Nutrición").classes("gym-titulo")
     ui.label("Ideas de menú orientativas para adultos. El generador usa plantillas locales.")
     with ui.element("section").classes("gym-rejilla"):
@@ -191,26 +192,47 @@ def vista_nutricion():
 
     subtitulo("Nuevo menú semanal orientativo")
     with ui.row().classes("w-full items-start"):
-        nombre = ui.input("Nombre (opcional)")
+        socios = servicio_socios.listar_socios()
+        opciones_socios = {
+            socio.id: f"{socio.numero} · {socio.nombre}"
+            for socio in socios
+            if socio.id is not None
+        }
+        socio = ui.select(
+            opciones_socios,
+            label="Socio",
+            with_input=True,
+            clearable=True,
+        ).classes("w-full max-w-md")
         peso = ui.number("Peso (kg, opcional)", min=1)
         altura = ui.number("Altura (cm, opcional)", min=1)
         objetivo = ui.select(list(MENUS), value=next(iter(MENUS)), label="Objetivo").classes("w-64")
         estilo = ui.select(["Omnívoro", "Vegetal"], value="Omnívoro", label="Preferencia").classes("w-40")
         comidas = ui.select([3, 4], value=3, label="Comidas al día").classes("w-36")
     ui.label(
-        "Objetivo, preferencia y comidas al día adaptan la propuesta. Peso y altura "
-        "solo aparecen en el perfil; no se usan para prescribir raciones ni calorías."
+        "Elige un socio registrado para guardar el plan en su ficha. El peso y la altura "
+        "se muestran como referencia, pero no cambian la propuesta ni calculan raciones."
     ).classes(
-        "text-sm text-grey-4"
+        "text-sm gym-text-muted"
     )
+    if not opciones_socios:
+        ui.label("Registra un socio antes de generar un plan de nutrición.")
+        ui.button(
+            "Abrir Socios y cuotas",
+            on_click=lambda: ui.navigate.to("/socios"),
+        ).props("outline no-caps")
     resultado = ui.column().classes("w-full")
 
     async def generar():
+        if socio.value is None:
+            ui.notify("Selecciona el socio al que se asociará el plan.", type="negative")
+            return
         if any(valor is not None and valor <= 0 for valor in (peso.value, altura.value)):
             ui.notify("Indica un peso y una altura positivos.", type="negative")
             return
-        nombre_menu = (nombre.value or "").strip()
-        perfil = [nombre_menu] if nombre_menu else []
+        socio_id = socio.value
+        nombre_socio = opciones_socios[socio_id]
+        perfil = [nombre_socio]
         if peso.value is not None:
             perfil.append(f"{peso.value:g} kg")
         if altura.value is not None:
@@ -225,17 +247,28 @@ def vista_nutricion():
         try:
             await asyncio.sleep(.6)
             filas = generar_menu(meta, preferencia, cantidad)
+            catalogo_nutricion.guardar_menu(
+                socio_id, meta, preferencia, cantidad, filas
+            )
             resultado.clear()
             with resultado:
                 subtitulo(f"Plan semanal · {meta} · {preferencia}")
-                if perfil:
-                    ui.label(" · ".join(perfil))
+                ui.label(" · ".join(perfil))
                 columnas = [("dia", "Día"), ("desayuno", "Desayuno"), ("comida", "Comida")]
                 if cantidad == 4:
                     columnas.append(("merienda", "Merienda"))
                 columnas.append(("cena", "Cena"))
                 tabla(columnas, filas)
+            ui.notify(
+                f"Plan guardado en la ficha de {nombre_socio}.",
+                type="positive",
+            )
+        except ReglaGimnasio as error:
+            resultado.clear()
+            ui.notify(str(error), type="negative")
         finally:
             boton.enable()
 
     boton = ui.button("Generar propuesta", icon="restaurant_menu", on_click=generar)
+    if not opciones_socios:
+        boton.disable()

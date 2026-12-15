@@ -57,13 +57,13 @@ def indicadores_recepcion(gimnasio):
                 on_click=lambda i=indice, t=titulo: abrir(i, t)
             ).props("flat no-caps align=left").classes("gym-metrica-boton"):
                 with ui.column().classes("items-start gap-1"):
-                    ui.icon(icono, size="22px").classes("text-orange-4")
+                    ui.icon(icono, size="22px").classes("gym-text-accent")
                     cantidad = ui.label(str(len(filas))).classes(
-                        "text-3xl font-bold text-orange-4"
+                        "text-3xl font-bold gym-text-accent"
                     )
                     cantidades.append(cantidad)
                     ui.label(titulo).classes("font-semibold")
-                    ui.label("Ver listado").classes("text-sm text-grey-4")
+                    ui.label("Ver listado").classes("text-sm gym-text-muted")
 
     def actualizar():
         filas_por_indicador = detalles_inicio(gimnasio)
@@ -76,8 +76,8 @@ def indicadores_recepcion(gimnasio):
 def panel_aforo(gimnasio, refrescar_indicadores=None):
     with ui.card().classes("w-full"):
         ui.label("Aforo actual estimado").classes("text-xl font-bold")
-        aforo = ui.label().classes("text-4xl font-bold text-orange-4")
-        ui.label("Visitas activas según la salida estimada.").classes("text-grey-4")
+        aforo = ui.label().classes("text-4xl font-bold gym-text-accent")
+        ui.label("Visitas activas según la salida estimada.").classes("gym-text-muted")
 
         def opciones_grafico():
             hasta = gimnasio.ahora().date()

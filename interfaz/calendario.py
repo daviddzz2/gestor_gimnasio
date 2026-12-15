@@ -10,8 +10,12 @@ MESES = ("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
          "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre")
 DIAS = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
 COLORES = {
-    "gap": "#ef8b34", "pilates": "#b79bff", "body pump": "#ff7d8b",
-    "body balance": "#66d9a1", "boxeo": "#ffd46b", "ciclo": "#69cfff",
+    "gap": ("#ef8b34", "#91450c", "#fff1e2"),
+    "pilates": ("#b79bff", "#6842a8", "#f3edff"),
+    "body pump": ("#ff7d8b", "#aa3b4d", "#fff0f2"),
+    "body balance": ("#66d9a1", "#1a7545", "#eaf8ef"),
+    "boxeo": ("#ffd46b", "#765400", "#fff7df"),
+    "ciclo": ("#69cfff", "#09668b", "#e8f7ff"),
 }
 CLASES_DEMO = (
     (("GAP", "09:30"), ("Pilates", "18:00")),
@@ -24,27 +28,69 @@ CLASES_DEMO = (
 )
 ESTILOS = """
 <style>
-.gym-cal-scroll {width:100%; overflow-x:auto}
-.gym-cal-grid {display:grid; grid-template-columns:repeat(7,minmax(120px,1fr));
-               gap:6px; min-width:850px; padding:2px; width:100%}
-.gym-cal-dia {min-height:110px; background:#1b1c20; border:1px solid #34353c;
+.gym-cal-scroll {width:100%; min-width:0}
+.gym-cal-grid {display:grid; grid-template-columns:repeat(7,minmax(0,1fr));
+               gap:6px; min-width:0; padding:2px; width:100%}
+.gym-cal-dia {min-width:0; min-height:110px; background:var(--gym-calendar-bg); border:1px solid #34353c;
               border-radius:10px; text-align:left; justify-content:start; align-content:start;
-              cursor:pointer; padding:10px; gap:5px}
-.gym-cal-dia:hover,.gym-cal-dia:focus-visible {border-color:#ff862b; outline:1px solid #ff862b}
-.gym-cal-dia.hoy {border-color:#ff862b}
-.gym-cal-fuera {min-height:110px; background:#151619; border-radius:10px}
-.gym-cal-etiqueta {border-left:3px solid var(--clase); background:#263038; color:var(--clase);
+              cursor:pointer; padding:10px; gap:5px; overflow:hidden}
+.gym-cal-dia:hover,.gym-cal-dia:focus-visible {border-color:var(--gym-accent); outline:1px solid var(--gym-accent)}
+.gym-cal-dia.hoy {border-color:var(--gym-accent)}
+.gym-cal-fecha,.gym-cal-clases {min-width:0;width:100%}
+.gym-cal-dia-semana,.gym-cal-sin-clases {display:none}
+.gym-cal-fuera {min-height:110px; background:var(--gym-calendar-outside); border-radius:10px}
+.gym-cal-etiqueta {border-left:3px solid var(--clase-oscuro); background:var(--gym-calendar-tag); color:var(--clase-oscuro);
                    padding:2px 6px; border-radius:4px; max-width:100%; overflow:hidden;
                    text-overflow:ellipsis; white-space:nowrap; font-size:12px}
-.gym-cal-cabecera {color:#d0d1d6; padding:8px; font-size:14px; font-weight:700}
+.gym-cal-actividad {color:var(--clase-oscuro)}
+.gym-cal-cabecera {color:var(--gym-text-muted); padding:8px; font-size:14px; font-weight:700}
+body:not(.body--dark) .gym-cal-dia {border-color:#d5d9df}
+body:not(.body--dark) .gym-cal-dia:hover,
+body:not(.body--dark) .gym-cal-dia:focus-visible,
+body:not(.body--dark) .gym-cal-dia.hoy {border-color:var(--gym-accent)}
+body:not(.body--dark) .gym-cal-etiqueta {
+  border-left-color:var(--clase-claro);background:var(--clase-fondo);color:var(--clase-claro)
+}
+body:not(.body--dark) .gym-cal-actividad {color:var(--clase-claro)}
+body[data-gym-vista=movil] .gym-cal-scroll {overflow:visible}
+body[data-gym-vista=movil] .gym-cal-grid {grid-template-columns:minmax(0,1fr);gap:8px}
+body[data-gym-vista=movil] .gym-cal-cabecera,
+body[data-gym-vista=movil] .gym-cal-fuera {display:none}
+body[data-gym-vista=movil] .gym-cal-dia {
+  display:grid!important;grid-template-columns:76px minmax(0,1fr);align-items:start;
+  min-height:0;padding:10px;gap:12px
+}
+body[data-gym-vista=movil] .gym-cal-fecha {width:auto;align-items:flex-start}
+body[data-gym-vista=movil] .gym-cal-dia-semana,
+body[data-gym-vista=movil] .gym-cal-sin-clases {display:block}
+body[data-gym-vista=movil] .gym-cal-clases {align-items:stretch}
+body[data-gym-vista=movil] .gym-cal-etiqueta {white-space:normal;overflow-wrap:anywhere}
+@media (max-width:640px) {
+  .gym-cal-scroll {overflow:visible}
+  .gym-cal-grid {grid-template-columns:minmax(0,1fr);gap:8px}
+  .gym-cal-cabecera,.gym-cal-fuera {display:none}
+  .gym-cal-dia {
+    display:grid!important;grid-template-columns:76px minmax(0,1fr);align-items:start;
+    min-height:0;padding:10px;gap:12px
+  }
+  .gym-cal-fecha {width:auto;align-items:flex-start}
+  .gym-cal-dia-semana,.gym-cal-sin-clases {display:block}
+  .gym-cal-clases {align-items:stretch}
+  .gym-cal-etiqueta {white-space:normal;overflow-wrap:anywhere}
+}
 </style>
 """
 
 
-def color_clase(nombre):
+def estilo_clase(nombre):
     clave = nombre.casefold()
     alternativa = tuple(COLORES.values())
-    return COLORES.get(clave, alternativa[sum(map(ord, clave)) % len(alternativa)])
+    oscuro, claro, fondo = COLORES.get(
+        clave, alternativa[sum(map(ord, clave)) % len(alternativa)]
+    )
+    return (
+        f"--clase-oscuro:{oscuro};--clase-claro:{claro};--clase-fondo:{fondo}"
+    )
 
 
 def vista_calendario(gimnasio):
@@ -88,16 +134,16 @@ def vista_calendario(gimnasio):
             for clase in clases:
                 with ui.row().classes("w-full items-center justify-between"):
                     with ui.column().classes("gap-1"):
-                        ui.label(clase["actividad"]).classes("font-bold").style(
-                            f"color:{color_clase(clase['actividad'])}"
-                        )
+                        ui.label(clase["actividad"]).classes(
+                            "font-bold gym-cal-actividad"
+                        ).style(estilo_clase(clase["actividad"]))
                         ui.label(f"{clase['inicio'][11:16]}–{clase['fin'][11:16]}")
                         if clase.get("id") is not None:
                             ui.label(
                                 f"{clase['entrenador']} · {clase['sala']} · "
                                 f"{clase['ocupadas']}/{clase['aforo']} plazas ocupadas"
                             )
-                            ui.label(gimnasio.estado_sesion(clase)).classes("text-grey-4")
+                            ui.label(gimnasio.estado_sesion(clase)).classes("gym-text-muted")
                     if clase.get("id") is not None:
                         with ui.row():
                             ui.button("Editar", on_click=lambda c=clase: formulario_sesion(
@@ -128,11 +174,11 @@ def vista_calendario(gimnasio):
             ui.label(
                 "Horario de ejemplo. Cuando programes una sesión en este mes, "
                 "el calendario mostrará las clases reales."
-            ).classes("text-grey-4")
+            ).classes("gym-text-muted")
         with ui.row().classes("gap-3"):
             for nombre in ("GAP", "Pilates", "Body Pump", "Body Balance", "Boxeo", "Ciclo"):
                 ui.label(nombre).classes("gym-cal-etiqueta").style(
-                    f"--clase:{color_clase(nombre)}"
+                    estilo_clase(nombre)
                 )
         with ui.element("div").classes("gym-cal-scroll"):
             with ui.element("div").classes("gym-cal-grid"):
@@ -155,15 +201,20 @@ def vista_calendario(gimnasio):
                         ).on("click", lambda d=dia, c=clases: abrir_dia(d, c))
                         celdas[dia] = celda
                         with celda:
-                            ui.label(str(dia.day)).classes("font-bold")
-                            for clase in clases[:2]:
-                                ui.label(
-                                    f"{clase['inicio'][11:16]} · {clase['actividad']}"
-                                ).classes("gym-cal-etiqueta").style(
-                                    f"--clase:{color_clase(clase['actividad'])}"
-                                )
-                            if len(clases) > 2:
-                                ui.label(f"+{len(clases)-2} más").classes("text-xs")
+                            with ui.column().classes("gym-cal-fecha"):
+                                ui.label(str(dia.day)).classes("font-bold")
+                                ui.label(DIAS[dia.weekday()]).classes("gym-cal-dia-semana")
+                            with ui.column().classes("gym-cal-clases"):
+                                if not clases:
+                                    ui.label("Sin clases").classes("gym-cal-sin-clases gym-text-muted")
+                                for clase in clases[:2]:
+                                    ui.label(
+                                        f"{clase['inicio'][11:16]} · {clase['actividad']}"
+                                    ).classes("gym-cal-etiqueta").style(
+                                        estilo_clase(clase["actividad"])
+                                    )
+                                if len(clases) > 2:
+                                    ui.label(f"+{len(clases)-2} más").classes("text-xs")
 
     mes.on_value_change(lambda _: calendario.refresh())
     anio.on_value_change(lambda _: calendario.refresh())
