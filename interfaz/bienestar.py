@@ -3,7 +3,10 @@ import asyncio
 from nicegui import ui
 
 from interfaz.panel import ejecutar, selector, subtitulo, tabla
-from servicios.bienestar import MENUS, RUTINAS, generar_menu, generar_rutina
+from servicios.bienestar import (
+    DIAS_ENTRENAMIENTO, LUGARES_ENTRENAMIENTO, MENUS, MINUTOS_SESION,
+    NIVELES_RUTINA, RUTINAS, generar_menu, generar_rutina,
+)
 from servicios.gimnasio import ReglaGimnasio
 
 
@@ -134,14 +137,32 @@ def vista_personal(catalogo):
 def asistente_rutinas():
     subtitulo("Simulador de entrenamiento")
     ui.label("Elige tus preferencias para generar una semana completa de entrenamiento.")
-    with ui.row().classes("w-full items-start"):
-        objetivo = ui.select(list(RUTINAS), value=next(iter(RUTINAS)), label="Objetivo").classes("w-64")
-        nivel = ui.select(
-            ["Principiante", "Intermedio"], value="Principiante", label="Experiencia"
-        ).classes("w-40")
-        dias = ui.select([2, 3, 4], value=3, label="Entrenamientos por semana").classes("w-48")
-        minutos = ui.select([25, 30, 45, 60], value=45, label="Minutos por sesión").classes("w-36")
-        lugar = ui.select(["Gimnasio", "Casa"], value="Gimnasio", label="Dónde entrenas").classes("w-36")
+    with ui.element("section").classes("gym-opciones-asistente"):
+        with ui.column().classes("w-full gap-1"):
+            ui.label("¿Qué objetivo quieres trabajar?").classes("font-semibold")
+            objetivo = ui.select(
+                list(RUTINAS), value=next(iter(RUTINAS)), label="Objetivo"
+            ).classes("w-full")
+        with ui.column().classes("w-full gap-1"):
+            ui.label("¿Cuál es tu nivel de experiencia?").classes("font-semibold")
+            nivel = ui.select(
+                list(NIVELES_RUTINA), value="Principiante", label="Experiencia"
+            ).classes("w-full")
+        with ui.column().classes("w-full gap-1"):
+            ui.label("¿Cuántos días por semana quieres entrenar?").classes("font-semibold")
+            dias = ui.select(
+                list(DIAS_ENTRENAMIENTO), value=3, label="Días por semana"
+            ).classes("w-full")
+        with ui.column().classes("w-full gap-1"):
+            ui.label("¿Cuántos minutos tendrás por sesión?").classes("font-semibold")
+            minutos = ui.select(
+                list(MINUTOS_SESION), value=45, label="Minutos por sesión"
+            ).classes("w-full")
+        with ui.column().classes("w-full gap-1"):
+            ui.label("¿Dónde vas a entrenar?").classes("font-semibold")
+            lugar = ui.select(
+                list(LUGARES_ENTRENAMIENTO), value="Gimnasio", label="Lugar"
+            ).classes("w-full")
     resultado = ui.column().classes("w-full")
 
     async def generar():

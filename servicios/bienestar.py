@@ -288,10 +288,17 @@ MERIENDAS = {
 }
 
 DIAS_SEMANA = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
+NIVELES_RUTINA = ("Principiante", "Intermedio", "Avanzado")
+DIAS_ENTRENAMIENTO = (1, 2, 3, 4, 5, 6)
+MINUTOS_SESION = (15, 20, 25, 30, 40, 45, 60, 75, 90)
+LUGARES_ENTRENAMIENTO = ("Gimnasio", "Casa", "Aire libre")
 DISTRIBUCION_ENTRENAMIENTOS = {
+    1: (2,),
     2: (0, 3),
     3: (0, 2, 4),
     4: (0, 1, 3, 5),
+    5: (0, 1, 3, 4, 6),
+    6: (0, 1, 2, 4, 5, 6),
 }
 
 
@@ -334,6 +341,17 @@ RUTINAS = {
         ("Puente de glúteo", "Zancada asistida", "Subida a un escalón", "Abducción de cadera"),
         ("Prensa", "Peso muerto rumano", "Patada de glúteo", "Plancha lateral"),
     ),
+    "Movilidad y bienestar": (
+        (
+            "Caminata suave", "Movilidad de cadera", "Rotaciones de tronco",
+            "Elevación de talones",
+        ),
+        (
+            "Bici suave", "Movilidad de hombros", "Sentadilla a banco",
+            "Respiración diafragmática",
+        ),
+        ("Caminata o bici suave", "Gato-vaca", "Puente de glúteo", "Plancha"),
+    ),
 }
 
 SIN_MAQUINAS = {
@@ -350,7 +368,9 @@ SIN_MAQUINAS = {
 def generar_rutina(objetivo, nivel, dias, minutos, lugar):
     bloques = RUTINAS[objetivo]
     seleccion = 3 if minutos <= 30 else 4
-    series = "2" if nivel == "Principiante" else "3"
+    series = {"Principiante": 2, "Intermedio": 3, "Avanzado": 4}[nivel]
+    if minutos >= 75:
+        series += 1
     dias_entrenamiento = DISTRIBUCION_ENTRENAMIENTOS[dias]
     semana = []
     indice_sesion = 0
@@ -364,7 +384,10 @@ def generar_rutina(objetivo, nivel, dias, minutos, lugar):
             ejercicios = RUTINAS["Ganar masa / fuerza"][2]
         propuesta = []
         for ejercicio in ejercicios[:seleccion]:
-            nombre = SIN_MAQUINAS.get(ejercicio, ejercicio) if lugar == "Casa" else ejercicio
+            nombre = (
+                SIN_MAQUINAS.get(ejercicio, ejercicio)
+                if lugar in {"Casa", "Aire libre"} else ejercicio
+            )
             if nombre.startswith("Plancha"):
                 dosis = f"{series} × 15–25 segundos"
             elif "suave" in nombre:

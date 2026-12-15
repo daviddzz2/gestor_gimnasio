@@ -1,6 +1,9 @@
 import unittest
 
-from servicios.bienestar import DIAS_SEMANA, generar_menu, generar_rutina
+from servicios.bienestar import (
+    DIAS_ENTRENAMIENTO, DIAS_SEMANA, LUGARES_ENTRENAMIENTO, MINUTOS_SESION,
+    NIVELES_RUTINA, RUTINAS, generar_menu, generar_rutina,
+)
 
 
 class BienestarTests(unittest.TestCase):
@@ -36,7 +39,7 @@ class BienestarTests(unittest.TestCase):
         self.assertEqual(len({fila["merienda"] for fila in cuatro_comidas}), 7)
 
     def test_rutina_completa_la_semana_con_descansos_segun_frecuencia(self):
-        for frecuencia in (2, 3, 4):
+        for frecuencia in DIAS_ENTRENAMIENTO:
             with self.subTest(frecuencia=frecuencia):
                 rutina = generar_rutina(
                     "Ganar masa / fuerza", "Principiante", frecuencia, 45, "Gimnasio"
@@ -81,6 +84,40 @@ class BienestarTests(unittest.TestCase):
         self.assertNotEqual(base[0]["ejercicios"], casa[0]["ejercicios"])
         self.assertNotEqual(base[0]["ejercicios"], objetivo[0]["ejercicios"])
         self.assertEqual(sum(not dia["descanso"] for dia in frecuencia), 2)
+
+    def test_todas_las_nuevas_respuestas_generan_una_semana_valida(self):
+        for objetivo in RUTINAS:
+            for nivel in NIVELES_RUTINA:
+                for dias in DIAS_ENTRENAMIENTO:
+                    for minutos in (MINUTOS_SESION[0], MINUTOS_SESION[-1]):
+                        for lugar in LUGARES_ENTRENAMIENTO:
+                            with self.subTest(
+                                objetivo=objetivo,
+                                nivel=nivel,
+                                dias=dias,
+                                minutos=minutos,
+                                lugar=lugar,
+                            ):
+                                semana = generar_rutina(
+                                    objetivo, nivel, dias, minutos, lugar
+                                )
+                                self.assertEqual(len(semana), 7)
+                                self.assertEqual(
+                                    sum(not dia["descanso"] for dia in semana),
+                                    dias,
+                                )
+
+    def test_nivel_avanzado_aumenta_series_y_exterior_usa_ejercicios_sin_maquinas(self):
+        rutina = generar_rutina(
+            "Ganar masa / fuerza", "Avanzado", 1, 90, "Aire libre"
+        )
+        ejercicios = rutina[2]["ejercicios"]
+
+        self.assertTrue(all("5 ×" in ejercicio["dosis"] for ejercicio in ejercicios))
+        self.assertIn(
+            "Flexiones en pared",
+            [ejercicio["nombre"] for ejercicio in ejercicios],
+        )
 
 
 if __name__ == "__main__":

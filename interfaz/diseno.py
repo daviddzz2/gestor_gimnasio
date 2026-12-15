@@ -40,7 +40,7 @@ body.body--dark {
 .gym-nav a.actual { border-color:var(--gym-accent); color:var(--gym-accent); background:#282019; }
 .gym-reloj {width:100%;padding-block:8px;gap:8px;align-items:center;flex-wrap:wrap}
 .gym-reloj-estado {color:#c7c9d0;font-size:13px}
-.gym-reloj-velocidad {width:105px}
+.gym-reloj-velocidad {width:160px;min-width:160px;flex:0 0 160px}
 .gym-titulo { font-size:clamp(27px,4vw,46px); font-weight:850; letter-spacing:-.03em; }
 .gym-portada { padding:clamp(20px,4vw,40px); background:linear-gradient(112deg,#191b1e,#382618);
                border:1px solid #684124; border-radius:18px; width:100%; }
@@ -86,6 +86,47 @@ img, video, canvas, svg {max-width:100%}
 .gym-contenido .row {max-width:100%;min-width:0;flex-wrap:wrap}
 .gym-contenido .row > * {min-width:0;max-width:100%}
 .gym-contenido .q-field {max-width:100%}
+.gym-opciones-asistente {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));
+  gap:12px;
+  width:100%;
+  min-width:0;
+}
+.gym-opciones-asistente .q-field {width:100%;min-width:0}
+.q-select .q-field__control {height:auto;min-height:56px}
+.q-select .q-field__native {
+  height:auto;
+  min-height:56px;
+  white-space:normal;
+}
+.q-select .q-field__label {
+  white-space:normal!important;
+  overflow-wrap:anywhere;
+  line-height:1.15;
+}
+.q-select .q-field__native .ellipsis,
+.q-select .q-select__selected {
+  white-space:normal!important;
+  overflow-wrap:anywhere;
+  text-overflow:clip;
+}
+.gym-reloj-velocidad .q-field__label,
+.gym-reloj-velocidad .q-field__native,
+.gym-reloj-velocidad .q-field__native .ellipsis,
+.gym-reloj-velocidad .q-select__selected {
+  white-space:nowrap!important;
+  overflow-wrap:normal;
+  text-overflow:clip;
+}
+.q-menu .q-item {height:auto;min-height:48px}
+.q-menu .q-item__section--main {min-width:0}
+.q-menu .q-item__label {
+  white-space:normal!important;
+  overflow-wrap:anywhere;
+  text-overflow:clip;
+  line-height:1.3;
+}
 .gym-contenido .q-btn__content {white-space:normal}
 body:not(.body--dark) {background:#f7f8fa;color:#24272c}
 body:not(.body--dark) {
